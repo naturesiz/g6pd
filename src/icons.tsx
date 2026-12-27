@@ -1,0 +1,78 @@
+import type { ReactNode } from 'react'
+
+const Icon = ({ children }: { children: ReactNode }) => (
+  <svg
+    className="icon"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+)
+
+export const CameraIcon = () => (
+  <Icon>
+    <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Icon>
+)
+export const PhotoIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="m4 17 5-5 4 4 3-3 4 4" />
+    <circle cx="15.5" cy="8.5" r="1.3" />
+  </Icon>
+)
+export const SearchIcon = () => (
+  <Icon>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 5 5" />
+  </Icon>
+)
+export const BeanIcon = () => (
+  <Icon>
+    <path d="M5 9c0-3.5 3-5.5 6-4.5 2 .7 2.5 2.3 4.5 2.8 3 .8 4.5 3 4 6-.6 3.7-4 6.2-8 5.700C7 18.4 5 13.5 5 9Z" />
+    <path d="M8 8.500c.2 1.5.8 2.7 1.8 3.5" />
+  </Icon>
+)
+export const HelpIcon = () => (
+  <Icon>
+    <path d="M12 20S4 15.5 4 9.500A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.500C20 15.5 12 20 12 20Z" />
+  </Icon>
+)
+/** Her sonucun rengi dışında kendi biçimi de vardır: sekizgen, üçgen, daire. */
+export const StopIcon = () => (
+  <Icon>
+    <path d="M8 3h8l5 5v8l-5 5H8l-5-5V8Z" />
+    <path d="m9 9 6 6m0-6-6 6" />
+  </Icon>
+)
+export const AskIcon = () => (
+  <Icon>
+    <path d="M12 3.5 22 20H2Z" />
+    <path d="M12 10v4.500m0 2.500v.1" />
+  </Icon>
+)
+export const InfoIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5.500m0-9v.1" />
+  </Icon>
+)
+export const CheckIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12.5 3 3 5.5-6" />
+  </Icon>
+)
+export const BlurIcon = () => (
+  <Icon>
+    <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
+    <path d="M4 4l16 16" />
+  </Icon>
+)

@@ -1,0 +1,277 @@
+import { type Item, type Level, type List, type Term, isStricterOrEqual, stricter } from './list'
+import { type Token, editDistance, plain, skeleton, tokenize } from './normalize'
+
+export type Product = 'food' | 'medicine' | 'unknown'
+
+export interface Match {
+  item: Item
+  /** Listedeki ad */
+  term: string
+  /** Metinde okunan hali */
+  found: string
+  start: number
+  end: number
+  level: Level
+  /** Harfler birebir tutmuyor, yalnız benziyor */
+  similar: boolean
+  /** Aile bu maddeyi bu cihazda onaylamış */
+  approved: boolean
+}
+
+/**
+ * danger: listede kaçınılacak madde var
+ * ask: sorulacak madde var ya da ilaç tanınmadı
+ * unread: metin güvenilir okunamadı
+ * partial: okundu ama içindekiler bölümünün tamamı görülmedi
+ * clear: tam okundu, listedeki riskli maddelerden hiçbiri bulunmadı
+ */
+export type Verdict = 'danger' | 'ask' | 'unread' | 'partial' | 'clear'
+
+export interface Report {
+  verdict: Verdict
+  matches: Match[]
+  product: Product
+  hasIngredientHeading: boolean
+}
+
+export interface CheckOptions {
+  readable: boolean
+  complete: boolean
+  product?: Product
+  approved?: ReadonlySet<string>
+}
+
+const MAX_WINDOW = 7
+
+/** ASA, PAS, TNT gibi harf kısaltmaları */
+const isAcronym = (t: Term) => /^[A-Z]{2,4}$/.test(t.term) && t.item.category !== 'yiyecek'
+
+/** Kelimede geçen harflerin bit kümesi; uzak adları pahalı karşılaştırmadan önce eler. */
+function letters(key: string): number {
+  let mask = 0
+  for (let i = 0; i < key.length; i++) mask |= 1 << (key.charCodeAt(i) % 31)
+  return mask
+}
+
+function bitCount(n: number): number {
+  let count = 0
+  for (let x = n; x; x &= x - 1) count++
+  return count
+}
+
+/** Listedeki adla başlayıp başka bir şey anlatan kelimeler: baklava, baklagil */
+const NOT_A_SUFFIX = /^(bakiava|bakiagi)/
+
+/**
+ * Gerçek ürün etiketlerinde sık geçen, listedeki bir ada yalnız harf olarak benzeyen kelimeler:
+ * peppers/poppers, vaniline/aniline, navette/favette.
+ */
+const LOOKALIKES = new Set(
+  ['peppers', 'pepper', 'vaniline', 'vanilina', 'navette', 'pyrimethanil'].map(skeleton),
+)
+
+/** Listedeki istisnalara ek: gerçek etiketlerde görülen, bakla olmayan "fava/fève" öbekleri */
+const EXTRA_EXCEPTIONS = [
+  'fève de tonka', 'fève tonka', 'fava de baunilha', 'favas de baunilha', 'fava di vaniglia', 'fèves de tonka',
+  'fava de tonka', 'fave di tonka', 'haba de tonka', 'habas de tonka', 'fèves de soya', 'fève de soya',
+].map((e) => tokenize(e).map((t) => t.key))
+
+/** Harf benzerliği yalnız kaçınılacak maddelerde ve ilaçlarda aranır; K3, RN gibi kısa parçalı adlarda aranmaz. */
+const allowsSimilar = (t: Term) =>
+  (t.item.level === 'danger' || (t.item.level === 'ask' && t.item.category === 'ilaç')) &&
+  t.key.length >= 7 &&
+  tokenize(t.term).every((w) => w.key.length >= 4 || w.key === 'de')
+
+/** Ada bitişik gelebilecek Türkçe ekler ve çoğullar */
+const SUFFIXES = new Set(
+  [
+    's', 'es', 'lı', 'li', 'lu', 'sı', 'si', 'su', 'nın', 'nin', 'nun', 'ın', 'in', 'un', 'lar', 'ler',
+    'ları', 'leri', 'ların', 'lerin', 'larda', 'dan', 'den', 'tan', 'ten', 'da', 'de', 'ya', 'ye',
+    'yı', 'yi', 'yu', 'ı', 'i', 'u', 'a', 'e', 'lık', 'lik', 'sında', 'sinde', 'nda', 'nde', 'sından',
+    'dır', 'dir', 'la', 'le', 'yla', 'yle', 'larla', 'larlı',
+  ].map(skeleton),
+)
+
+const MEDICINE =
+  /\b(tablet\w*|kapsul\w*|capsul\w*|kapsel\w*|gelule\w*|comprim\w*|suruptan|oksuruk\w*|syrup for|etkin madde\w*|etken madde\w*|active (ingredient|substance)\w*|principes? acti\w*|principio attivo|substances? active\w*|wirkstoff\w*|prospektus\w*|kullanma talimati|film kapli|suppositor\w*|fitil|merhem|ointment|pommade|pomada|antibioti\w*|antibiyoti\w*|takviye edici|(food|dietary) supplement\w*|supplement facts|complements? alimentaires?|complementos? alimenticios?|nahrungserganzung\w*|integratore|suplemento\w*|enjeksiyon\w*|enjektabl\w*|injection|injectable|inyectable|infuzyon\w*|intraven\w*|flakon|posology|posologi\w*|[1-9]\d{2,3} ?mg)\b/
+
+const FOOD =
+  /\b(icindekiler|ingredient\w*|ingredi?ente\w*|zutaten|besin ogeleri|besin degerleri|enerji|nutrition\w*|valeurs? nutriti\w*|nutricional\w*|nahrwert\w*|kcal|gida katki\w*)\b/
+
+export const HEADING =
+  /\b(icindekiler|icerik|icerigi|bilesenler\w*|bilesim\w*|ingredient\w*|ingredi?ente\w*|composition|composicion|composizione|compositio|contents|contains|zutaten|zusammensetzung|sklad\w*|osszetevok|innehall|ingredienser|ingredienten|etkin madde\w*|etken madde\w*|active substance\w*|substances? active\w*|principes? acti\w*)\b/
+
+export function detectProduct(text: string): Product {
+  const flat = plain(text).replace(/\s+/g, ' ')
+  if (MEDICINE.test(flat)) return 'medicine'
+  return FOOD.test(flat) ? 'food' : 'unknown'
+}
+
+export function createChecker(list: List) {
+  const exact = new Map<string, Term[]>()
+  const substrings: Term[] = []
+  const similarTo = new Map<number, (Term & { mask: number })[]>()
+  for (const t of list.terms) {
+    if (t.mode === 'search_only') continue
+    if (t.mode === 'substring') {
+      substrings.push(t)
+      continue
+    }
+    exact.set(t.key, [...(exact.get(t.key) ?? []), t])
+    if (allowsSimilar(t)) {
+      const same = similarTo.get(t.key.length) ?? []
+      same.push({ ...t, mask: letters(t.key) })
+      similarTo.set(t.key.length, same)
+    }
+  }
+
+  const exceptions = [...list.exceptions, ...EXTRA_EXCEPTIONS]
+
+  /** İstisna öbeklerini metinden çıkarır; konumlar korunur. */
+  function withoutExceptions(tokens: Token[]): Token[][] {
+    const runs: Token[][] = [[]]
+    for (let i = 0; i < tokens.length; i++) {
+      const hit = exceptions.find((e) => e.every((w, n) => tokens[i + n]?.key === w))
+      if (hit) {
+        i += hit.length - 1
+        runs.push([])
+      } else runs.at(-1)!.push(tokens[i]!)
+    }
+    return runs
+  }
+
+  function findMatches(text: string, product: Product, approved: ReadonlySet<string>): Match[] {
+    const found: Match[] = []
+    // Etiket türü bilinmiyorsa her satır geçerlidir ve en sıkısı kazanır.
+    const applies = (item: Item) =>
+      item.scope === 'all' || product === 'unknown' || item.scope === product
+
+    const addAt = (t: Term, start: number, end: number, similar: boolean) => {
+      if (!applies(t.item)) return
+      found.push({
+        item: t.item,
+        term: t.term,
+        found: text.slice(start, end).replace(/\s+/g, ' '),
+        start,
+        end,
+        // Yalnız benzeyen bir ad kesin hüküm vermez ama yine de durdurur.
+        level: similar ? 'ask' : t.item.level,
+        similar,
+        approved: !similar && t.item.level === 'ask' && approved.has(t.item.id),
+      })
+    }
+
+    for (const t of substrings) {
+      const at = text.indexOf(t.term)
+      if (at >= 0) addAt(t, at, at + t.term.length, false)
+    }
+
+    const runs = withoutExceptions(tokenize(text))
+    for (const tokens of runs) {
+      const add = (t: Term, i: number, j: number) =>
+        addAt(t, tokens[i]!.start, tokens[j]!.end, false)
+
+      for (let i = 0; i < tokens.length; i++) {
+        let joined = ''
+        for (let j = i; j < Math.min(tokens.length, i + MAX_WINDOW); j++) {
+          const before = joined.length
+          joined += tokens[j]!.key
+          const width = j - i + 1
+
+          for (const t of exact.get(joined) ?? []) {
+            // Kısa adlar parçalardan birleştirilmez; kısaltmalar yalnız büyük harfle geçerlidir.
+            if (t.key.length < 8 && width !== t.words) continue
+            if (isAcronym(t)) {
+              // Fransızca "ne PAS congeler" yazısı PAS ilacı sanılmasın.
+              if (product !== 'medicine' || tokens[i]!.raw !== tokens[i]!.raw.toUpperCase()) continue
+            }
+            add(t, i, j)
+          }
+
+          if (NOT_A_SUFFIX.test(joined)) continue
+          for (let len = Math.max(4, before + 1); len < joined.length; len++) {
+            const suffix = joined.slice(len)
+            for (const t of exact.get(joined.slice(0, len)) ?? []) {
+              if (t.words !== width) continue
+              if (t.mode === 'prefix' || (t.item.level !== 'info' && SUFFIXES.has(suffix))) add(t, i, j)
+            }
+          }
+        }
+      }
+    }
+
+    const covered = (start: number, end: number) =>
+      found.some((m) => !m.similar && m.start < end && m.end > start)
+    const similar: Match[] = []
+    for (const tokens of runs) {
+      for (let i = 0; i < tokens.length; i++) {
+        let joined = ''
+        for (let j = i; j < Math.min(tokens.length, i + 4); j++) {
+          joined += tokens[j]!.key
+          if (joined.length < 6 || NOT_A_SUFFIX.test(joined) || LOOKALIKES.has(joined)) continue
+          if (covered(tokens[i]!.start, tokens[j]!.end)) continue
+          const max = joined.length >= 11 ? 2 : 1
+          const mask = letters(joined)
+          for (let len = joined.length - max; len <= joined.length + max; len++) {
+            for (const t of similarTo.get(len) ?? []) {
+              if (bitCount(mask ^ t.mask) > 2 * max) continue
+              if (t.words !== j - i + 1 && t.key.length < 10) continue
+              if (editDistance(joined, t.key, max) <= max) {
+                const n = found.length
+                addAt(t, tokens[i]!.start, tokens[j]!.end, true)
+                similar.push(...found.splice(n))
+              }
+            }
+          }
+        }
+      }
+    }
+    return tidy([...found, ...similar])
+  }
+
+  return function check(text: string, options: CheckOptions): Report {
+    const flat = plain(text).replace(/\s+/g, ' ')
+    const product = options.product ?? detectProduct(text)
+    const matches = findMatches(text, product, options.approved ?? new Set())
+
+    const hasIngredientHeading = HEADING.test(flat)
+
+    const open = matches.filter((m) => !m.approved)
+    const worst = open.reduce<Level>((w, m) => stricter(w, m.level), 'info')
+
+    let verdict: Verdict
+    if (worst === 'danger') verdict = 'danger'
+    else if (worst === 'ask') verdict = 'ask'
+    else if (!options.readable) verdict = 'unread'
+    // İçindekiler başlığı yoksa ürünün yalnız ön yüzü çekilmiş olabilir.
+    else if (!options.complete || !hasIngredientHeading) verdict = 'partial'
+    // Listede hiç geçmeyen bir ilaç "sorun yok" sayılmaz.
+    else if (product === 'medicine' && !matches.some((m) => m.approved)) verdict = 'ask'
+    else verdict = 'clear'
+
+    return { verdict, matches, product, hasIngredientHeading }
+  }
+}
+
+/** Aynı maddeyi bir kez, en uzun ve en kesin eşleşmesiyle bırakır. */
+function tidy(found: Match[]): Match[] {
+  const kept = found.filter(
+    (m) =>
+      !found.some(
+        (o) =>
+          o !== m &&
+          !o.similar &&
+          o.start <= m.start &&
+          o.end >= m.end &&
+          o.end - o.start > m.end - m.start &&
+          isStricterOrEqual(o.level, m.level),
+      ),
+  )
+  const byItem = new Map<string, Match>()
+  for (const m of kept) {
+    const prev = byItem.get(m.item.id)
+    if (!prev || (prev.similar && !m.similar)) byItem.set(m.item.id, m)
+  }
+  const rank = { danger: 0, ask: 1, info: 2 }
+  return [...byItem.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.start - b.start)
+}

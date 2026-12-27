@@ -1,0 +1,31 @@
+import { HEADING } from './check'
+import { plain } from './normalize'
+
+export interface Line {
+  text: string
+  /** Satırdaki kelimelerin harf sayısına göre ağırlıklı güveni, 0-100 */
+  confidence: number
+}
+
+/** İçindekiler bölümünden sonra gelen başlıklar */
+const AFTER =
+  /\b(traces?|trazas|iz miktarda|eser miktarda|may contain|peut contenir|puede contener|kann spuren|conserver|conservar|store|storage|saklama|besin|nutrition\w*|nutriti\w*|nahrwert\w*|energi\w*|enerji|uretici|best before)\b/
+
+const MIN_CONFIDENCE = 72
+const MAX_LINES = 25
+
+/**
+ * Fotoğrafın geneli okunsa da içindekilerde tek bulanık satır riskli bir maddeyi gizleyebilir.
+ * Gerçek örnek: "farine de fèves" satırı "fine de ves" diye okunmuştu.
+ */
+export function ingredientsAreClear(lines: Line[]): boolean {
+  const start = lines.findIndex((l) => HEADING.test(plain(l.text)))
+  // Başlık yoksa bulanıklık değil eksiklik vardır; onu kontrol adımı yakalar.
+  if (start < 0) return true
+  for (let i = start; i < Math.min(lines.length, start + MAX_LINES); i++) {
+    const { text, confidence } = lines[i]!
+    if (i > start && AFTER.test(plain(text))) break
+    if ((text.match(/\p{L}/gu) ?? []).length >= 10 && confidence < MIN_CONFIDENCE) return false
+  }
+  return true
+}
