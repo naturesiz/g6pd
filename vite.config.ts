@@ -16,6 +16,15 @@ export default defineConfig({
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,gz}'],
         // Okuma motoru yaklaşık 4 MB; ilk açılışta indirilir, sonra internet gerekmez.
+        globIgnores: ['asya/**'],
+        // Asya dilleri yaklaşık 35 MB; yalnız seçen cihaza iner, sonra internetsiz çalışır.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.includes('/asya/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'asya-v1', cacheableResponse: { statuses: [200] } },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
       },
       manifest: {

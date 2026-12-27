@@ -10,6 +10,10 @@ const CARDS = [
   { lang: 'es', label: 'Español', text: 'Tengo déficit de G6PD. Las habas, la harina de habas y la proteína de habas pueden enfermarme gravemente. ¿Este plato contiene habas?' },
   { lang: 'de', label: 'Deutsch', text: 'Ich habe einen G6PD-Mangel. Ackerbohnen (dicke Bohnen, Favabohnen), ihr Mehl und ihr Protein können mich schwer krank machen. Enthält dieses Gericht Ackerbohnen?' },
   { lang: 'it', label: 'Italiano', text: 'Ho un deficit di G6PD (favismo). Le fave, la farina di fave e le proteine di fave possono farmi stare molto male. Questo piatto contiene fave?' },
+  { lang: 'ja', label: '日本語 Japonca', text: '私はG6PD欠損症です。そら豆（ソラマメ）、そら豆の粉、そら豆のたんぱく質を食べると、重い症状が出ることがあります。この料理にそら豆は入っていますか？' },
+  { lang: 'ko', label: '한국어 Korece', text: '저는 G6PD 결핍증이 있습니다. 누에콩(잠두), 누에콩 가루, 누에콩 단백질을 먹으면 심하게 아플 수 있습니다. 이 음식에 누에콩이 들어 있나요?' },
+  { lang: 'zh-Hans', label: '中文 Çince', text: '我患有G6PD缺乏症（蚕豆病）。吃蚕豆、蚕豆粉或蚕豆蛋白会让我病得很严重。这道菜里有蚕豆吗？' },
+  { lang: 'zh-Hant', label: '繁體中文 Tayvan, Hong Kong', text: '我患有G6PD缺乏症（蠶豆症）。吃蠶豆、蠶豆粉或蠶豆蛋白會讓我病得很嚴重。這道菜裡有蠶豆嗎？' },
 ]
 
 const UPDATE_TEXT: Record<UpdateState, string> = {
@@ -72,6 +76,12 @@ export function Help() {
         <p className="show" lang={shown.lang}>
           {shown.text}
         </p>
+        {shown.lang !== 'tr' && (
+          <p className="fine">
+            <br />
+            Türkçesi: {CARDS[0]!.text}
+          </p>
+        )}
       </section>
 
       <section>

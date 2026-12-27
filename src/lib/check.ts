@@ -1,3 +1,4 @@
+import { CJK, foldCjk, hasCjkHeading, isCjkFood, isCjkMedicine } from './cjk'
 import { type Brand, type Item, type Level, type List, type Scope, type Term, isStricterOrEqual, stricter } from './list'
 import { type Token, editDistance, plain, skeleton, tokenize } from './normalize'
 
@@ -75,6 +76,9 @@ const EXTRA_EXCEPTIONS = [
   'fava de tonka', 'fave di tonka', 'haba de tonka', 'habas de tonka', 'fèves de soya', 'fève de soya',
 ].map((e) => tokenize(e).map((t) => t.key))
 
+/** Tatlandırıcı asesülfam K; adının içinde sülfanilamid (磺胺) geçer ama ilgisi yoktur. */
+const EXTRA_CJK_EXCEPTIONS = ['乙酰磺胺酸', '乙醯磺胺酸']
+
 /** Harf benzerliği yalnız kaçınılacak maddelerde ve ilaçlarda aranır; K3, RN gibi kısa parçalı adlarda aranmaz. */
 const allowsSimilar = (t: Term) =>
   (!t.brand || t.brand.level === 'danger' || t.brand.mixed) &&
@@ -98,24 +102,29 @@ const MEDICINE =
 const FOOD =
   /\b(icindekiler|ingredient\w*|ingredi?ente\w*|zutaten|besin ogeleri|besin degerleri|enerji|nutrition\w*|valeurs? nutriti\w*|nutricional\w*|nahrwert\w*|kcal|gida katki\w*)\b/
 
-export const HEADING =
+const HEADING =
   /\b(icindekiler|icerik|icerigi|bilesenler\w*|bilesim\w*|ingredient\w*|ingredi?ente\w*|composition|composicion|composizione|compositio|contents|contains|zutaten|zusammensetzung|sklad\w*|osszetevok|innehall|ingredienser|ingredienten|etkin madde\w*|etken madde\w*|active substance\w*|substances? active\w*|principes? acti\w*)\b/
+
+export const hasHeading = (text: string) =>
+  HEADING.test(plain(text).replace(/\s+/g, ' ')) || hasCjkHeading(text)
 
 export function detectProduct(text: string): Product {
   const flat = plain(text).replace(/\s+/g, ' ')
-  if (MEDICINE.test(flat)) return 'medicine'
-  return FOOD.test(flat) ? 'food' : 'unknown'
+  if (MEDICINE.test(flat) || isCjkMedicine(text)) return 'medicine'
+  return FOOD.test(flat) || isCjkFood(text) ? 'food' : 'unknown'
 }
 
 export function createChecker(list: List) {
   const maxWindow = Math.max(...list.terms.map((t) => t.words))
   const exact = new Map<string, Term[]>()
-  const substrings: Term[] = []
+  const substrings: (Term & { fold: string })[] = []
   const similarTo = new Map<number, (Term & { mask: number })[]>()
   for (const t of list.terms) {
     if (t.mode === 'search_only') continue
-    if (t.mode === 'substring') {
-      substrings.push(t)
+    if (t.mode === 'substring' || CJK.test(t.term)) {
+      const fold = foldCjk(t.term).key
+      // Tek harflik bir ad her yerde geçer.
+      if (fold.length > 1) substrings.push({ ...t, fold })
       continue
     }
     exact.set(t.key, [...(exact.get(t.key) ?? []), t])
@@ -139,6 +148,45 @@ export function createChecker(list: List) {
       } else runs.at(-1)!.push(tokens[i]!)
     }
     return runs
+  }
+
+  const cjkExceptions = [...list.exceptionTexts, ...EXTRA_CJK_EXCEPTIONS]
+    .filter((e) => CJK.test(e))
+    .map((e) => foldCjk(e).key)
+
+  function findCjk(
+    text: string,
+    addAt: (t: Term, start: number, end: number, similar: boolean) => void,
+  ) {
+    const { key: raw, at } = foldCjk(text)
+    let key = raw
+    for (const e of cjkExceptions) key = key.replaceAll(e, '\0'.repeat(e.length))
+    const add = (t: Term, from: number, length: number, similar: boolean) =>
+      addAt(t, at[from]!, at[from + length - 1]! + 1, similar)
+
+    for (const t of substrings) {
+      const n = t.fold.length
+      const from = key.indexOf(t.fold)
+      if (from >= 0) {
+        add(t, from, n, false)
+        continue
+      }
+      // Uzun adda bir iki harf yanlış okunmuş ya da atlanmış olabilir.
+      const serious = t.item.level === 'danger' || (t.item.level === 'ask' && t.item.category === 'ilaç')
+      if (!serious || n < 5 || /\d/.test(t.fold)) continue
+      const max = n >= 9 ? 2 : 1
+      search: for (let i = 0; i < key.length; i++) {
+        // İlk ve son harf tutmalı: 大豆 (soya) 蚕豆 değildir, しょうゆ de しょうゆ豆 değildir.
+        if (key[i] !== t.fold[0]) continue
+        for (let len = n - max; len <= n + max && i + len <= key.length; len++) {
+          if (key[i + len - 1] !== t.fold[n - 1]) continue
+          if (editDistance(key.slice(i, i + len), t.fold, max) <= max) {
+            add(t, i, len, true)
+            break search
+          }
+        }
+      }
+    }
   }
 
   /** Barkodun altındaki rakamlar okunduysa ürünü doğrudan bulur. */
@@ -176,10 +224,7 @@ export function createChecker(list: List) {
       })
     }
 
-    for (const t of substrings) {
-      const at = text.indexOf(t.term)
-      if (at >= 0) addAt(t, at, at + t.term.length, false)
-    }
+    if (CJK.test(text)) findCjk(text, addAt)
 
     for (const { brand, start, end } of findBarcodes(text)) {
       for (const item of brand.items) {
@@ -252,11 +297,10 @@ export function createChecker(list: List) {
   }
 
   return function check(text: string, options: CheckOptions): Report {
-    const flat = plain(text).replace(/\s+/g, ' ')
     const product = options.product ?? (findBarcodes(text).length ? 'medicine' : detectProduct(text))
     const matches = findMatches(text, product, options.approved ?? new Set())
 
-    const hasIngredientHeading = HEADING.test(flat)
+    const hasIngredientHeading = hasHeading(text)
 
     const open = matches.filter((m) => !m.approved)
     const worst = open.reduce<Level>((w, m) => stricter(w, m.level), 'info')

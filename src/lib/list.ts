@@ -78,6 +78,7 @@ export interface List {
   terms: Term[]
   /** "fèves de cacao" gibi, içinde riskli ad geçen ama ilgisiz öbekler */
   exceptions: string[][]
+  exceptionTexts: string[]
   barcodes: Map<string, Brand>
   brandCount: number
 }
@@ -171,6 +172,7 @@ export function buildList(raw: RawList, extra: RawList['terms'] = []): List {
     terms: terms.filter((t) => t.key),
     barcodes,
     brandCount: brands.size,
+    exceptionTexts: raw.rules.exceptions,
     exceptions: raw.rules.exceptions.map((e) => tokenize(e).map((t) => t.key)),
   }
 }

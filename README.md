@@ -3,6 +3,7 @@
 G6PD eksikliği olan kişiler için iPhone ve iPad'de çalışan etiket kontrol uygulaması.
 Ürünün içindekiler yazısının fotoğrafını okur ve [listeyle](data/g6pd_liste.json) karşılaştırır.
 Kurulunca internetsiz çalışır, fotoğraflar cihazdan çıkmaz.
+Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dillerin dosyaları (yaklaşık 35 MB) seçilince iner.
 
 > Bu uygulama tıbbi cihaz değildir. Liste henüz bir doktor tarafından gözden geçirilmedi.
 
@@ -10,7 +11,7 @@ Kurulunca internetsiz çalışır, fotoğraflar cihazdan çıkmaz.
 
 1. Uygulamanın adresini Safari'de aç.
 2. Paylaş düğmesine, sonra **Ana Ekrana Ekle**'ye dokun.
-3. İnternet varken bir kez aç ve bir fotoğraf dene. Okuma dosyaları (yaklaşık 12 MB) o sırada iner.
+3. İnternet varken bir kez aç ve bir fotoğraf dene. Okuma dosyaları (yaklaşık 20 MB) o sırada iner.
 
 ## Sonuçlar
 
@@ -21,6 +22,9 @@ Kurulunca internetsiz çalışır, fotoğraflar cihazdan çıkmaz.
 | Yazı okunamadı | Fotoğraf ya da içindekiler bölümü güvenle okunamadı |
 | Kontrol bitmedi | İçindekiler bölümü görülmedi ya da tamamının çekildiği onaylanmadı |
 | Listede yasaklı madde bulunmadı | Bölümün tamamı okundu, riskli madde çıkmadı |
+
+Japonca, Korece ve Çince fotoğraflarda okuyucu bazı harfleri sessizce atlayabildiği için
+"Listede yasaklı madde bulunmadı" sonucu verilmez; en iyi sonuç "Kontrol bitmedi" olur.
 
 Uygulama bir ürüne hiçbir zaman "kesin güvenli" demez. Ebeveyn, doktorun izin verdiği SOR düzeyindeki
 maddeleri 4 rakamlı şifreyle o cihazda onaylayabilir. KAÇIN düzeyi onaylanamaz.
@@ -37,6 +41,11 @@ maddeleri 4 rakamlı şifreyle o cihazda onaylayabilir. KAÇIN düzeyi onaylanam
 Görselleri `src/assets/foods` klasörüne şu adlarla koy (jpg, png veya webp):
 `taze-bakla`, `ic-bakla`, `kuru-bakla`, `kavrulmus-bakla`, `zeytinyagli-bakla`, `baklali-enginar`,
 `fava`, `bakla-corbasi`, `ful-medames`, `falafel`. Hazır istek metinleri: [docs/gorseller.md](docs/gorseller.md).
+
+## Kullanılan açık kaynaklar
+
+Tesseract.js (Apache-2.0), PaddleOCR PP-OCRv5 modelleri (Apache-2.0), eSearch-OCR (Apache-2.0),
+ONNX Runtime Web (MIT).
 
 ## Geliştirme
 

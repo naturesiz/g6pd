@@ -90,6 +90,27 @@ describe('kontrol', () => {
   })
 })
 
+describe('Japonca, Korece, Çince', () => {
+  it('Korece ve ilaç adlarını bulur, istisnaları atlar', () => {
+    expect(verdict('원재료명: 밀가루, 누에 콩, 설탕')).toBe('danger')
+    expect(verdict('유효성분: 니트로푸란토인')).toBe('danger')
+    expect(verdict('有効成分：スルフアメトキサゾ一ル')).toBe('danger')
+    for (const t of ['五香豆腐', '乙酰磺胺酸钾', '大豆分离蛋白', '维生素D3', 'しょうゆ'])
+      expect(verdict(`配料：${t}，盐。营养成分 能量`), t).toBe('clear')
+  })
+  it('araya boşluk ve satır sonu girse de bulur', () => {
+    for (const t of ['原材料名: 小麦粉、そ ら 豆、食塩', '原材料名：ソラ\nマメ、塩', '配料：小麦粉，蚕 豆，盐', '配料：蠶豆、鹽'])
+      expect(verdict(t), t).toBe('danger')
+  })
+  it('başlığı tanır, başlıksız metni temiz saymaz', () => {
+    expect(verdict('原 材 料 名: 小麦粉、砂糖、食塩')).toBe('clear')
+    expect(verdict('小麦粉、砂糖、食塩')).toBe('partial')
+  })
+  it('listede olmayan ilaç için sor der', () => {
+    expect(verdict('第2類医薬品 錠剤 有効成分 ロキソニン')).toBe('ask')
+  })
+})
+
 describe('Türkiye markaları', () => {
   const box = (name: string) => `${name} 500 mg 20 tablet`
   it('her barkod ürünü bulur ve hükmü yumuşamaz', () => {

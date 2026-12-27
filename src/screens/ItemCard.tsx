@@ -66,9 +66,10 @@ export function ItemCard({ item, match, term, brand = match?.brand }: Props) {
         <p>{level === 'danger' ? DANGER_MESSAGE : item.message}</p>
         {item.note && <p>{item.note}</p>}
         {item.sourcesDisagree && <p>Kaynaklar bu madde için farklı şeyler söylüyor.</p>}
-        <p className="fine">
-          <b>Diğer adları:</b> {item.names.slice(1).join(', ')}
-        </p>
+        <details className="fine brands">
+          <summary>{item.names.length - 1} başka adı ve yazılışı</summary>
+          <p>{item.names.slice(1).join(', ')}</p>
+        </details>
         {item.brands.length > 0 && (
           <details className="fine brands">
             <summary>Türkiye’deki {item.brands.length} marka</summary>

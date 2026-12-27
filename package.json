@@ -17,6 +17,8 @@
     "@tesseract.js-data/fra": "^1.0.0",
     "@tesseract.js-data/spa": "^1.0.0",
     "@tesseract.js-data/tur": "^1.0.0",
+    "esearch-ocr": "^8.5.2",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tesseract.js": "^7.0.0",
@@ -30,6 +32,7 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

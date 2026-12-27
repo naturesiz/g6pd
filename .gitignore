@@ -1,5 +1,6 @@
 node_modules
 dist
 public/ocr
+public/asya
 *.local
 .DS_Store
