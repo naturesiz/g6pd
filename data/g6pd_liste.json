@@ -1,5 +1,5 @@
 {
- "version": "2026-12-27b",
+ "version": "2026-12-27c",
  "rules": {
   "no_match_tr": "Listede bulunamadı. Bu, güvenli olduğu anlamına gelmez. Ailene sor.",
   "never_say_safe": true,
@@ -12,30 +12,36 @@
   "match": "word=tam kelime/öbek; prefix=kelime başı; substring=her yerde (Çince/Japonca/Korece); search_only=yalnız arama kutusunda, fotoğrafta eşleştirme",
   "search": "3 harften sonra terms.normalized içindeki kelimelerin başında ara",
   "exceptions": [
-   "الفول السوداني",
-   "favas de cacau",
+   "favas de baunilha",
+   "fava de baunilha",
    "habas de cacao",
+   "feves de tonka",
+   "الفول السوداني",
    "feves de cacao",
+   "favas de cacau",
    "favas de soja",
-   "habas de soja",
-   "fave di cacao",
-   "haba de cacao",
    "habas de soya",
-   "feves de soja",
-   "fava di cacao",
+   "feve de tonka",
+   "feves de soya",
    "feve de cacao",
    "fava de cacau",
-   "haba de soja",
+   "fava di cacao",
+   "haba de cacao",
+   "habas de soja",
+   "feves de soja",
+   "fave di cacao",
+   "feve de soya",
+   "feve de soja",
    "fava de soja",
    "haba de soya",
-   "feve de soja",
+   "haba de soja",
    "feves tonka",
    "feve tonka",
-   "فول سوداني",
    "فول الصويا",
    "haba tonka",
-   "fava tonka",
-   "fave tonka"
+   "فول سوداني",
+   "fave tonka",
+   "fava tonka"
   ]
  },
  "items": [
@@ -5043,6 +5049,7 @@
     "Favino",
     "Faveira",
     "Ackerbohn",
+    "Fababohn",
     "Saubohn",
     "Puffbohn",
     "Pferdebohn",
@@ -5483,7 +5490,7 @@
    "category": "yemek",
    "verdict": "KAÇIN",
    "applies_to": "hepsi",
-   "name_tr": "Doubanjiang (acı bakla ezmesi)",
+   "name_tr": "Doubanjiang (acılı bakla ezmesi)",
    "name_en": "Doubanjiang (chilli broad bean paste)",
    "name_la": "",
    "name_fr": "Pâte de fèves pimentée",
@@ -7741,7 +7748,7 @@
      "url": "https://www.msdmanuals.com/professional/hematology/anemias-caused-by-hemolysis/glucose-6-phosphate-dehydrogenase-g6pd-deficiency"
     }
    ],
-   "note_tr": "İshal ilacı olarak satılır. Türkiye kullanma talimatlarında G6PD uyarısı bulamadım; nitrofuran grubundan olduğu için KAÇIN yapıldı.",
+   "note_tr": "İshal ilacı olarak satılır. Türkiye kullanma talimatlarında G6PD uyarısı geçmiyor, ama bu ilaç güvenli demek değildir; nitrofuran grubundan olduğu için KAÇIN yapıldı.",
    "message_tr": "Kullanma, yeme veya sürme. Ailene ya da doktoruna haber ver.",
    "message_en": "Do not take, eat or apply. Tell a parent or doctor."
   },
@@ -9515,14 +9522,6 @@
    "kind": "alias"
   },
   {
-   "term": "sülfizoksazol",
-   "normalized": "sulfizoksazol",
-   "lang": "tr",
-   "match": "prefix",
-   "item_id": "G018",
-   "kind": "name"
-  },
-  {
    "term": "Sülfafurazol",
    "normalized": "sulfafurazol",
    "lang": "tr",
@@ -9531,9 +9530,9 @@
    "kind": "name"
   },
   {
-   "term": "sulfisoxazole",
-   "normalized": "sulfisoxazole",
-   "lang": "en",
+   "term": "sülfizoksazol",
+   "normalized": "sulfizoksazol",
+   "lang": "tr",
    "match": "prefix",
    "item_id": "G018",
    "kind": "name"
@@ -9541,6 +9540,14 @@
   {
    "term": "Sulfafurazole",
    "normalized": "sulfafurazole",
+   "lang": "en",
+   "match": "prefix",
+   "item_id": "G018",
+   "kind": "name"
+  },
+  {
+   "term": "sulfisoxazole",
+   "normalized": "sulfisoxazole",
    "lang": "en",
    "match": "prefix",
    "item_id": "G018",
@@ -11603,14 +11610,6 @@
    "kind": "name"
   },
   {
-   "term": "K3 vitamini",
-   "normalized": "k3 vitamini",
-   "lang": "tr",
-   "match": "word",
-   "item_id": "G049",
-   "kind": "name"
-  },
-  {
    "term": "menadion",
    "normalized": "menadion",
    "lang": "tr",
@@ -11619,10 +11618,10 @@
    "kind": "name"
   },
   {
-   "term": "menadione",
-   "normalized": "menadione",
-   "lang": "en",
-   "match": "prefix",
+   "term": "K3 vitamini",
+   "normalized": "k3 vitamini",
+   "lang": "tr",
+   "match": "word",
    "item_id": "G049",
    "kind": "name"
   },
@@ -11631,6 +11630,14 @@
    "normalized": "vitamin k3",
    "lang": "en",
    "match": "word",
+   "item_id": "G049",
+   "kind": "name"
+  },
+  {
+   "term": "menadione",
+   "normalized": "menadione",
+   "lang": "en",
+   "match": "prefix",
    "item_id": "G049",
    "kind": "name"
   },
@@ -12443,16 +12450,16 @@
    "kind": "name"
   },
   {
-   "term": "acetaminophen",
-   "normalized": "acetaminophen",
+   "term": "Paracetamol",
+   "normalized": "paracetamol",
    "lang": "en",
    "match": "prefix",
    "item_id": "G059",
    "kind": "name"
   },
   {
-   "term": "Paracetamol",
-   "normalized": "paracetamol",
+   "term": "acetaminophen",
+   "normalized": "acetaminophen",
    "lang": "en",
    "match": "prefix",
    "item_id": "G059",
@@ -12795,16 +12802,16 @@
    "kind": "alias"
   },
   {
-   "term": "Aminofenazon",
-   "normalized": "aminofenazon",
+   "term": "aminopirin",
+   "normalized": "aminopirin",
    "lang": "tr",
    "match": "prefix",
    "item_id": "G063",
    "kind": "name"
   },
   {
-   "term": "aminopirin",
-   "normalized": "aminopirin",
+   "term": "Aminofenazon",
+   "normalized": "aminofenazon",
    "lang": "tr",
    "match": "prefix",
    "item_id": "G063",
@@ -12891,16 +12898,16 @@
    "kind": "name"
   },
   {
-   "term": "antipyrine",
-   "normalized": "antipyrine",
+   "term": "Phenazone",
+   "normalized": "phenazone",
    "lang": "en",
    "match": "prefix",
    "item_id": "G064",
    "kind": "name"
   },
   {
-   "term": "Phenazone",
-   "normalized": "phenazone",
+   "term": "antipyrine",
+   "normalized": "antipyrine",
    "lang": "en",
    "match": "prefix",
    "item_id": "G064",
@@ -13459,18 +13466,18 @@
    "kind": "name"
   },
   {
-   "term": "Para-aminosalisilik asit",
-   "normalized": "para aminosalisilik asit",
-   "lang": "tr",
-   "match": "word",
-   "item_id": "G073",
-   "kind": "name"
-  },
-  {
    "term": "PAS",
    "normalized": "pas",
    "lang": "tr",
    "match": "search_only",
+   "item_id": "G073",
+   "kind": "name"
+  },
+  {
+   "term": "Para-aminosalisilik asit",
+   "normalized": "para aminosalisilik asit",
+   "lang": "tr",
+   "match": "word",
    "item_id": "G073",
    "kind": "name"
   },
@@ -13739,14 +13746,6 @@
    "kind": "alias"
   },
   {
-   "term": "Glibenklamid",
-   "normalized": "glibenklamid",
-   "lang": "tr",
-   "match": "prefix",
-   "item_id": "G076",
-   "kind": "name"
-  },
-  {
    "term": "gliburid",
    "normalized": "gliburid",
    "lang": "tr",
@@ -13755,9 +13754,9 @@
    "kind": "name"
   },
   {
-   "term": "glyburide",
-   "normalized": "glyburide",
-   "lang": "en",
+   "term": "Glibenklamid",
+   "normalized": "glibenklamid",
+   "lang": "tr",
    "match": "prefix",
    "item_id": "G076",
    "kind": "name"
@@ -13765,6 +13764,14 @@
   {
    "term": "Glibenclamide",
    "normalized": "glibenclamide",
+   "lang": "en",
+   "match": "prefix",
+   "item_id": "G076",
+   "kind": "name"
+  },
+  {
+   "term": "glyburide",
+   "normalized": "glyburide",
    "lang": "en",
    "match": "prefix",
    "item_id": "G076",
@@ -16773,6 +16780,14 @@
   {
    "term": "Ackerbohn",
    "normalized": "ackerbohn",
+   "lang": "alias",
+   "match": "prefix",
+   "item_id": "G117",
+   "kind": "alias"
+  },
+  {
+   "term": "Fababohn",
+   "normalized": "fababohn",
    "lang": "alias",
    "match": "prefix",
    "item_id": "G117",
