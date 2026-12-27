@@ -39,9 +39,9 @@ export default defineConfig({
         background_color: '#f3eefb',
         theme_color: '#f3eefb',
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'simge-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'simge-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'simge-maske-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
