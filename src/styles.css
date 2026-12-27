@@ -147,7 +147,9 @@ label:focus-within:has([type='file']) {
   gap: 14px;
   margin-bottom: 18px;
 }
-.home header .mascot {
+.home header img {
+  flex: none;
+  height: auto;
   width: clamp(118px, 34vw, 210px);
 }
 .home h1 {
@@ -161,9 +163,6 @@ label:focus-within:has([type='file']) {
   display: block;
   flex: none;
   height: auto;
-}
-.wave {
-  transform-origin: 158px 92px;
 }
 .tiles {
   display: grid;
@@ -790,16 +789,8 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .wave {
-    animation: wave 0.5s ease-in-out 4 alternate;
-  }
   .lens {
     animation: scan 1.4s ease-in-out infinite alternate;
-  }
-  @keyframes wave {
-    to {
-      transform: rotate(-16deg);
-    }
   }
   @keyframes scan {
     from {

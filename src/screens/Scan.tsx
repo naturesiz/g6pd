@@ -1,4 +1,5 @@
 import { type ChangeEvent, type JSX, Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import bean from '../assets/bakla.webp'
 import { AskIcon, BlurIcon, CameraIcon, CheckIcon, HomeIcon, PhotoIcon, SearchIcon, StopIcon } from '../icons'
 import type { Match, Product, Report, Verdict } from '../lib/check'
 import { type CheckEntry, type Entry, remember } from '../lib/history'
@@ -173,7 +174,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
     return (
       <div className="wrap home">
         <header>
-          <Mascot mood="hello" />
+          <img src={bean} alt="" width="560" height="541" />
           <div>
             <h1>Merhaba, neye bakalım?</h1>
             <p>Yemeden, içmeden, kullanmadan önce bana göster.</p>

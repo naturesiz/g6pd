@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /** Uygulamanın karakteri: korunması gereken alyuvar. Yüzü sonuca göre değişir. */
-export type Mood = 'hello' | 'look' | 'stop' | 'ask' | 'squint' | 'calm'
+export type Mood = 'look' | 'stop' | 'ask' | 'squint' | 'calm'
 
 const INK = '#4a1230'
 
@@ -18,7 +18,6 @@ const EYES = {
 }
 
 const FACES: Record<Mood, ReactNode> = {
-  hello: <path d="M86 109c5 11 23 11 28 0Z" fill={INK} />,
   look: <path d="M93 112h14" />,
   stop: (
     <>
@@ -39,12 +38,6 @@ const arm = (d: string) => (
 )
 
 const ARMS: Record<Mood, ReactNode> = {
-  hello: (
-    <>
-      <g className="wave">{arm('M158 92c14-6 20-18 21-34')}</g>
-      {arm('M42 108c-13 4-18 13-18 24')}
-    </>
-  ),
   look: arm('M42 112c-12 5-16 12-16 22'),
   stop: (
     <>
