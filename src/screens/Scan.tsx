@@ -1,16 +1,21 @@
 import { type ChangeEvent, type JSX, Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { BeanPod } from '../BeanPod'
-import { AskIcon, BlurIcon, CameraIcon, CheckIcon, PhotoIcon, StopIcon } from '../icons'
+import { AskIcon, BlurIcon, CameraIcon, CheckIcon, HomeIcon, PhotoIcon, SearchIcon, StopIcon } from '../icons'
 import type { Match, Product, Report, Verdict } from '../lib/check'
-import { check, list } from '../lib/data'
+import { type CheckEntry, type Entry, remember } from '../lib/history'
+import { thumbnail } from '../lib/image'
 import { type Reading, type Script, prepareScript, readPhoto } from '../lib/ocr'
+import { isAsianPhoto, reportOf, textOf } from '../lib/report'
 import { useFamily } from '../lib/store'
+import { type Mood, Mascot } from '../Mascot'
 import { ItemCard } from './ItemCard'
+import { Recent } from './Recent'
 
 interface Photo {
   id: number
   url: string
-  file: File
+  /** Son kontrollerden açılan fotoğrafın kendisi saklanmadığı için yoktur */
+  file?: File
+  thumb?: string
   reading?: Reading
   failed?: boolean
 }
@@ -23,18 +28,35 @@ const SCRIPTS: { id: Script; label: string }[] = [
 ]
 
 let nextId = 1
+// Fotoğraflar sırayla okunur; telefonun belleği dolmasın. Sıra, ekran sıfırlansa da korunur.
+let queue = Promise.resolve()
 
-export function Scan({ onHelp }: { onHelp: () => void }) {
-  const [photos, setPhotos] = useState<Photo[]>([])
-  const [typed, setTyped] = useState('')
-  const [typing, setTyping] = useState(false)
-  const [complete, setComplete] = useState(false)
-  const [product, setProduct] = useState<Product>()
-  const [script, setScript] = useState<Script>('latin')
+/** home: boş ana ekran, busy: okunuyor, urgent: riskli madde bulundu */
+export type ScanStatus = 'home' | 'busy' | 'result' | 'urgent'
+
+interface Props {
+  /** Son kontrollerden açılan kayıt */
+  saved?: CheckEntry
+  onStatus: (status: ScanStatus) => void
+  onHome: () => void
+  onHelp: () => void
+  onSearch: () => void
+  onOpen: (entry: Entry) => void
+}
+
+export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Props) {
+  const [entryId] = useState(() => saved?.id ?? `${Date.now()}-${Math.random()}`)
+  const [photos, setPhotos] = useState<Photo[]>(
+    () => saved?.photos.map((p) => ({ ...p, id: nextId++, url: p.thumb, failed: !p.reading })) ?? [],
+  )
+  const [typed, setTyped] = useState(saved?.typed ?? '')
+  const [typing, setTyping] = useState(!!saved?.typed)
+  const [complete, setComplete] = useState(saved?.complete ?? false)
+  const [product, setProduct] = useState<Product | undefined>(saved?.product)
+  const [script, setScript] = useState<Script>(saved?.script ?? 'latin')
   const family = useFamily()
   const [loading, setLoading] = useState<'busy' | 'failed'>()
-  const queue = useRef(Promise.resolve())
-  const scriptRef = useRef<Script>('latin')
+  const scriptRef = useRef<Script>(script)
 
   function addPhotos(e: ChangeEvent<HTMLInputElement>) {
     const files = [...(e.target.files ?? [])]
@@ -47,11 +69,12 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
   }
 
   function read({ id, file }: Photo, as: Script) {
-    // Fotoğraflar sırayla okunur; telefonun belleği dolmasın.
-    queue.current = queue.current.then(async () => {
+    if (!file) return
+    queue = queue.then(async () => {
+      const thumb = await thumbnail(file).catch(() => '')
       const result = await readPhoto(file, as).then(
-        (reading) => ({ reading }),
-        () => ({ failed: true }),
+        (reading) => ({ reading, thumb }),
+        () => ({ failed: true, thumb }),
       )
       // Bu arada dil değiştiyse sonuç eskidir, sıradaki okuma beklenir.
       setPhotos((p) => p.map((x) => (x.id === id && scriptRef.current === as ? { ...x, ...result } : x)))
@@ -78,48 +101,45 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
     setComplete(false)
   }
 
-  function reset() {
-    photos.forEach((p) => URL.revokeObjectURL(p.url))
-    setPhotos([])
-    setTyped('')
-    setTyping(false)
-    setComplete(false)
-    setProduct(undefined)
-    scriptRef.current = 'latin'
-    setScript('latin')
-    setLoading(undefined)
-    window.scrollTo(0, 0)
-  }
-
   const busy = photos.some((p) => !p.reading && !p.failed)
-  const text = [...photos.map((p) => p.reading?.text ?? ''), typed].filter((t) => t.trim()).join('\n\n')
-  // Asya yazılarında eksik okuma fark edilemez; fotoğraf varken sonuç en iyi "kontrol bitmedi" olur.
-  const asianPhoto = script !== 'latin' && photos.length > 0
-  const readable = photos.every((p) => (asianPhoto ? p.reading?.readable : p.reading?.clear))
+  const text = textOf({ photos, typed })
+  const asianPhoto = isAsianPhoto({ photos, script })
   const report = useMemo(
-    () =>
-      check(text, { readable, complete: complete && !asianPhoto, product, approved: new Set(family.approved) }),
-    [text, readable, complete, asianPhoto, product, family.approved],
+    () => reportOf({ photos, typed, complete, product, script }, family.approved),
+    [photos, typed, complete, product, script, family.approved],
   )
   const started = photos.length > 0 || typed.trim().length > 2
   // Tehlike bulunduysa diğer fotoğrafların bitmesi beklenmez.
   const showReport = started && (!busy || report.verdict === 'danger')
 
+  const status = !started ? 'home' : !showReport ? 'busy'
+    : report.verdict === 'danger' || report.verdict === 'ask' ? 'urgent' : 'result'
+  useEffect(() => onStatus(status), [status, onStatus])
+
+  useEffect(() => {
+    if (!started || busy) return
+    remember({
+      kind: 'check',
+      id: entryId,
+      at: Date.now(),
+      photos: photos.map(({ thumb = '', reading }) => ({ thumb, reading })),
+      typed,
+      complete,
+      product,
+      script,
+    })
+  }, [started, busy, entryId, photos, typed, complete, product, script])
+
   const scripts = (
-    <fieldset>
-      <legend>Etiketin yazısı</legend>
-      <div className="chips">
+    <div className="script">
+      <label htmlFor="script">Etiketin yazısı</label>
+      <select id="script" value={script} onChange={(e) => changeScript(e.target.value as Script)}>
         {SCRIPTS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-pressed={s.id === script}
-            onClick={() => changeScript(s.id)}
-          >
+          <option key={s.id} value={s.id}>
             {s.label}
-          </button>
+          </option>
         ))}
-      </div>
+      </select>
       {script !== 'latin' && (
         <p role="status">
           {loading === 'busy'
@@ -129,14 +149,16 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
               : 'Hazır, internetsiz de çalışır.'}
         </p>
       )}
-    </fieldset>
+    </div>
   )
 
+  // Kontrol bitmediyse sıradaki iş yeni fotoğraf, bittiyse ana ekrandır.
+  const needsPhoto = report.verdict === 'unread' || report.verdict === 'partial'
   const pickers = (
     <div className="pickers">
-      <label className="solid big">
+      <label className={needsPhoto ? 'solid big' : 'outline big'}>
         <CameraIcon />
-        {started ? 'Bir yüzünü daha çek' : 'Etiketin fotoğrafını çek'}
+        Bir yüzünü daha çek
         <input type="file" accept="image/*" capture="environment" onChange={addPhotos} />
       </label>
       <label className="outline big">
@@ -149,36 +171,55 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
 
   if (!started) {
     return (
-      <>
-        <header className="hero">
-          <div className="wrap">
-            <div>
-              <h1>Yemeden, içmeden önce etiketi çek</h1>
-              <p>
-                Paketin arkasındaki <b>içindekiler</b> yazısı {list.items.length} maddelik G6PD
-                listesiyle karşılaştırılır.
-              </p>
-            </div>
-            <BeanPod />
+      <div className="wrap home">
+        <header>
+          <Mascot mood="hello" />
+          <div>
+            <h1>Merhaba, neye bakalım?</h1>
+            <p>Yemeden, içmeden, kullanmadan önce bana göster.</p>
           </div>
         </header>
-        <div className="wrap start">
-          {scripts}
-          {pickers}
-          <ol className="steps">
-            <li>Yazıya yaklaş, kadrajı içindekiler bölümü doldursun.</li>
-            <li>Işığın yazıda parlamamasına dikkat et.</li>
-            <li>İlaçta kutunun etkin madde yazan yüzünü çek.</li>
-          </ol>
-          {typing ? (
-            <TypedText value={typed} onChange={setTyped} />
-          ) : (
-            <button className="quiet" onClick={() => setTyping(true)}>
-              Yazıyı elle gir veya yapıştır
-            </button>
-          )}
+        <div className="tiles">
+          <label className="tile main">
+            <CameraIcon />
+            <span>
+              <b>Etiketi çek</b>
+              <small>İçindekiler yazısının fotoğrafı</small>
+            </span>
+            <input type="file" accept="image/*" capture="environment" onChange={addPhotos} />
+          </label>
+          <button className="tile" onClick={onSearch}>
+            <SearchIcon />
+            <b>İsimle ara</b>
+          </button>
+          <label className="tile">
+            <PhotoIcon />
+            <b>Galeriden seç</b>
+            <input type="file" accept="image/*" multiple onChange={addPhotos} />
+          </label>
         </div>
-      </>
+        {scripts}
+        <div className="below">
+          <Recent onOpen={onOpen} />
+          <section>
+            <details className="tips">
+              <summary>Fotoğraf nasıl çekilmeli?</summary>
+              <ol>
+                <li>Yazıya yaklaş, kadrajı içindekiler bölümü doldursun.</li>
+                <li>Işığın yazıda parlamamasına dikkat et.</li>
+                <li>İlaçta kutunun etkin madde yazan yüzünü çek.</li>
+              </ol>
+            </details>
+            {typing ? (
+              <TypedText value={typed} onChange={setTyped} />
+            ) : (
+              <button className="quiet" onClick={() => setTyping(true)}>
+                Yazıyı elle gir veya yapıştır
+              </button>
+            )}
+          </section>
+        </div>
+      </div>
     )
   }
 
@@ -190,6 +231,7 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
         ) : (
           <section className="banner reading">
             <div className="wrap">
+              <Mascot mood="look" />
               <h1>Etiket okunuyor</h1>
               <p>Yazının uzunluğuna göre yarım dakika sürebilir. Sonuç çıkmadan yeme.</p>
               <progress />
@@ -226,9 +268,12 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
               </button>
             </section>
           )}
-          <button className="quiet" onClick={reset}>
-            Yeni ürün kontrol et
-          </button>
+          {showReport && (
+            <button className={needsPhoto ? 'outline big wide' : 'solid big wide'} onClick={onHome}>
+              <HomeIcon />
+              Bitti, ana ekrana dön
+            </button>
+          )}
         </div>
         <div>
           {photos.length > 0 && (
@@ -254,7 +299,7 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
               ))}
             </ul>
           )}
-          {photos.length > 0 && scripts}
+          {photos.length > 0 && photos.every((p) => p.file) && scripts}
           {showReport && (
             <>
               <fieldset>
@@ -286,29 +331,34 @@ export function Scan({ onHelp }: { onHelp: () => void }) {
   )
 }
 
-const BANNERS: Record<Verdict, { icon: () => JSX.Element; title: string; text: string }> = {
+const BANNERS: Record<Verdict, { icon: () => JSX.Element; mood: Mood; title: string; text: string }> = {
   danger: {
     icon: StopIcon,
+    mood: 'stop',
     title: 'Tehlikeli, kullanma',
     text: 'Bu üründe G6PD eksikliğinde kaçınılacak bir madde bulundu. Yeme, içme, sürme.',
   },
   ask: {
     icon: AskIcon,
+    mood: 'ask',
     title: 'Dur, önce ailene sor',
     text: 'Bu üründe sorulması gereken bir madde bulundu. Cevap almadan kullanma.',
   },
   unread: {
     icon: BlurIcon,
+    mood: 'squint',
     title: 'Yazı okunamadı',
     text: 'Bu ürün kontrol edilmedi. Yazı türü doğru seçili mi bak, sonra daha yakından ve parlamasız bir fotoğraf çek.',
   },
   partial: {
     icon: BlurIcon,
+    mood: 'squint',
     title: 'Kontrol bitmedi',
     text: 'Okunan yerde riskli madde görülmedi ama içindekiler bölümünün tamamı gerekli.',
   },
   clear: {
     icon: CheckIcon,
+    mood: 'calm',
     title: 'Listede yasaklı madde bulunmadı',
     text: 'Okunan içindekilerde kaçınılacak bir madde yok. Bu, yüzde yüz güvenli demek değildir. Emin değilsen ailene sor.',
   },
@@ -316,7 +366,7 @@ const BANNERS: Record<Verdict, { icon: () => JSX.Element; title: string; text: s
 
 function Banner({ report, onHelp }: { report: Report; onHelp: () => void }) {
   const { contactName, contactPhone } = useFamily()
-  const { icon: Icon, title, text } = BANNERS[report.verdict]
+  const { icon: Icon, mood, title, text } = BANNERS[report.verdict]
   const unknownMedicine =
     report.verdict === 'ask' && !report.matches.some((m) => m.level === 'ask' && !m.approved)
   const urgent = report.verdict === 'danger' || report.verdict === 'ask'
@@ -324,9 +374,12 @@ function Banner({ report, onHelp }: { report: Report; onHelp: () => void }) {
   return (
     <section className={`banner ${report.verdict}`}>
       <div className="wrap">
-        <Icon />
+        <Mascot mood={mood} />
         <div>
-          <h1>{title}</h1>
+          <h1>
+            <Icon />
+            {title}
+          </h1>
           <p>
             {unknownMedicine
               ? 'Bu ilaç ya da takviyenin etkin maddesi listede yok. Listede olmaması güvenli olduğunu göstermez.'

@@ -7,6 +7,11 @@ Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dille
 
 > Bu uygulama tıbbi cihaz değildir. Liste henüz bir doktor tarafından gözden geçirilmedi.
 
+## Ana ekran ve son kontroller
+
+- Ekrana dokunulmazsa uygulama ana ekrana döner: 2 dakika, "Tehlikeli" ve "Önce sor" sonuçlarında ve Yardım'da 5 dakika (`src/App.tsx`, `idleLimit`). Etiket okunurken beklemez, son 15 saniyede haber verir.
+- Son 10 kontrol yalnız cihazda saklanır (`src/lib/history.ts`). Sonuç değil okunan yazı tutulur; liste güncellenince eski kontrollerin sonucu da yenilenir.
+
 ## iPhone veya iPad'e kurma
 
 1. Uygulamanın adresini Safari'de aç.

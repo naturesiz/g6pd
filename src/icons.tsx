@@ -21,6 +21,12 @@ export const CameraIcon = () => (
     <circle cx="12" cy="13" r="3.5" />
   </Icon>
 )
+export const HomeIcon = () => (
+  <Icon>
+    <path d="m3.5 11.5 8.500-7.5 8.5 7.500" />
+    <path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9M10 20v-5h4v5" />
+  </Icon>
+)
 export const PhotoIcon = () => (
   <Icon>
     <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -74,5 +80,10 @@ export const BlurIcon = () => (
   <Icon>
     <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
     <path d="M4 4l16 16" />
+  </Icon>
+)
+export const TextIcon = () => (
+  <Icon>
+    <path d="M5 7h14M5 12h14M5 17h8" />
   </Icon>
 )

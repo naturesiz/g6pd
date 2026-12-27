@@ -56,3 +56,16 @@ function flatten(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) {
   }
   ctx.putImageData(image, 0, 0)
 }
+
+/** Son kontroller listesinde saklanan küçük resim */
+export async function thumbnail(file: Blob, side = 240): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  const scale = Math.min(1, side / Math.min(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = side
+  const w = bitmap.width * scale
+  const h = bitmap.height * scale
+  canvas.getContext('2d')!.drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h)
+  bitmap.close()
+  return canvas.toDataURL('image/jpeg', 0.7)
+}
