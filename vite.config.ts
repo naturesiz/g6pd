@@ -8,7 +8,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Kaydı src/lib/update.ts yapar.
+      injectRegister: false,
       workbox: {
+        // Yeni sürüm beklemeden devreye girer; açık sayfa bunu görüp "Güncelle" düğmesini gösterir.
+        skipWaiting: true,
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,gz}'],
         // Okuma motoru yaklaşık 4 MB; ilk açılışta indirilir, sonra internet gerekmez.
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,

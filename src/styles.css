@@ -563,3 +563,33 @@ nav [aria-current] {
   align-content: center;
   cursor: pointer;
 }
+
+/* Güncelleme */
+.update {
+  position: fixed;
+  inset: auto 0 calc(69px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 10px 12px 10px 20px;
+  border-radius: 18px 18px 0 0;
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-weight: 650;
+}
+.update .solid {
+  background: #fff;
+  color: #33204a;
+}
+main.with-update {
+  padding-bottom: calc(160px + env(safe-area-inset-bottom));
+}
+.status {
+  margin: 10px 0 0;
+}
+button:disabled {
+  opacity: 0.55;
+}

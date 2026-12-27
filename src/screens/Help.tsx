@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { list } from '../lib/data'
+import { type UpdateState, checkForUpdate, useUpdate } from '../lib/update'
 import { saveFamily, useFamily } from '../lib/store'
 
 const CARDS = [
@@ -11,7 +12,21 @@ const CARDS = [
   { lang: 'it', label: 'Italiano', text: 'Ho un deficit di G6PD (favismo). Le fave, la farina di fave e le proteine di fave possono farmi stare molto male. Questo piatto contiene fave?' },
 ]
 
+const UPDATE_TEXT: Record<UpdateState, string> = {
+  idle: '',
+  checking: 'Denetleniyor.',
+  downloading: 'Yeni sürüm iniyor. Bitince “Güncelle” düğmesi çıkacak.',
+  ready: 'Yeni sürüm hazır.',
+  current: 'En yeni sürümü kullanıyorsun.',
+  failed: 'Denetlenemedi. İnternet bağlantını kontrol edip yeniden dene.',
+}
+
+/** 2026-12-27c -> 27.12.2026 (c) */
+const readable = (version: string) =>
+  version.replace(/^(\d{4})-(\d{2})-(\d{2})(\w*)$/, (_, y, m, d, rev) => `${d}.${m}.${y}${rev && ` (${rev})`}`)
+
 export function Help() {
+  const update = useUpdate()
   const family = useFamily()
   const [card, setCard] = useState(0)
   const [name, setName] = useState(family.contactName)
@@ -84,10 +99,33 @@ export function Help() {
         </form>
       </section>
 
+      <section>
+        <h2>Güncelleme</h2>
+        <p>
+          Liste sürümü: <b>{readable(list.version)}</b>
+        </p>
+        {update === 'ready' ? (
+          <button className="solid" onClick={() => location.reload()}>
+            Güncelle
+          </button>
+        ) : (
+          <button
+            className="outline"
+            disabled={update === 'checking' || update === 'downloading'}
+            onClick={checkForUpdate}
+          >
+            Güncellemeyi denetle
+          </button>
+        )}
+        <p role="status" className="status">
+          {UPDATE_TEXT[update]}
+        </p>
+      </section>
+
       <section className="fine">
         <h2>Bu uygulama hakkında</h2>
         <p>
-          Liste {list.items.length} madde ve Türkiye’de satılan {list.brandCount} ilaç markası içerir, sürümü {list.version}. Yayımlanmış kaynaklardan
+          Liste {list.items.length} madde ve Türkiye’de satılan {list.brandCount} ilaç markası içerir. Yayımlanmış kaynaklardan
           derlendi, <b>henüz bir doktor tarafından gözden geçirilmedi</b>. Doktorunun söylediği her
           zaman önce gelir.
         </p>
