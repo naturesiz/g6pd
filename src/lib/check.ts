@@ -1,4 +1,4 @@
-import { type Item, type Level, type List, type Term, isStricterOrEqual, stricter } from './list'
+import { type Brand, type Item, type Level, type List, type Scope, type Term, isStricterOrEqual, stricter } from './list'
 import { type Token, editDistance, plain, skeleton, tokenize } from './normalize'
 
 export type Product = 'food' | 'medicine' | 'unknown'
@@ -14,6 +14,7 @@ export interface Match {
   level: Level
   /** Harfler birebir tutmuyor, yalnız benziyor */
   similar: boolean
+  brand?: Brand
   /** Aile bu maddeyi bu cihazda onaylamış */
   approved: boolean
 }
@@ -40,8 +41,6 @@ export interface CheckOptions {
   product?: Product
   approved?: ReadonlySet<string>
 }
-
-const MAX_WINDOW = 7
 
 /** ASA, PAS, TNT gibi harf kısaltmaları */
 const isAcronym = (t: Term) => /^[A-Z]{2,4}$/.test(t.term) && t.item.category !== 'yiyecek'
@@ -78,6 +77,7 @@ const EXTRA_EXCEPTIONS = [
 
 /** Harf benzerliği yalnız kaçınılacak maddelerde ve ilaçlarda aranır; K3, RN gibi kısa parçalı adlarda aranmaz. */
 const allowsSimilar = (t: Term) =>
+  (!t.brand || t.brand.level === 'danger' || t.brand.mixed) &&
   (t.item.level === 'danger' || (t.item.level === 'ask' && t.item.category === 'ilaç')) &&
   t.key.length >= 7 &&
   tokenize(t.term).every((w) => w.key.length >= 4 || w.key === 'de')
@@ -108,6 +108,7 @@ export function detectProduct(text: string): Product {
 }
 
 export function createChecker(list: List) {
+  const maxWindow = Math.max(...list.terms.map((t) => t.words))
   const exact = new Map<string, Term[]>()
   const substrings: Term[] = []
   const similarTo = new Map<number, (Term & { mask: number })[]>()
@@ -140,14 +141,25 @@ export function createChecker(list: List) {
     return runs
   }
 
+  /** Barkodun altındaki rakamlar okunduysa ürünü doğrudan bulur. */
+  function findBarcodes(text: string) {
+    const hits: { brand: Brand; start: number; end: number }[] = []
+    for (const m of text.matchAll(/(?<!\d)\d(?:[ ]?\d){11,13}(?!\d)/g)) {
+      const brand = list.barcodes.get(m[0].replace(/ /g, '').replace(/^0+/, ''))
+      if (brand) hits.push({ brand, start: m.index, end: m.index + m[0].length })
+    }
+    return hits
+  }
+
   function findMatches(text: string, product: Product, approved: ReadonlySet<string>): Match[] {
     const found: Match[] = []
     // Etiket türü bilinmiyorsa her satır geçerlidir ve en sıkısı kazanır.
-    const applies = (item: Item) =>
-      item.scope === 'all' || product === 'unknown' || item.scope === product
+    const applies = (scope: Scope) => scope === 'all' || product === 'unknown' || scope === product
 
     const addAt = (t: Term, start: number, end: number, similar: boolean) => {
-      if (!applies(t.item)) return
+      if (!applies(t.item.scope) || !applies(t.scope)) return
+      // Yazım benzerliğiyle marka aramak yalnız ilaç kutusunda anlamlıdır.
+      if (similar && t.brand && product !== 'medicine') return
       found.push({
         item: t.item,
         term: t.term,
@@ -157,13 +169,22 @@ export function createChecker(list: List) {
         // Yalnız benzeyen bir ad kesin hüküm vermez ama yine de durdurur.
         level: similar ? 'ask' : t.item.level,
         similar,
-        approved: !similar && t.item.level === 'ask' && approved.has(t.item.id),
+        brand: t.brand,
+        // Parasetamol onayı, içinde başka maddeler de olan bir grip ilacını onaylamaz.
+        approved:
+          !similar && !t.brand?.mixed && t.item.level === 'ask' && approved.has(t.item.id),
       })
     }
 
     for (const t of substrings) {
       const at = text.indexOf(t.term)
       if (at >= 0) addAt(t, at, at + t.term.length, false)
+    }
+
+    for (const { brand, start, end } of findBarcodes(text)) {
+      for (const item of brand.items) {
+        addAt({ item, term: brand.name, brand, mode: 'word', key: '', words: 1, scope: 'all' }, start, end, false)
+      }
     }
 
     const runs = withoutExceptions(tokenize(text))
@@ -173,7 +194,7 @@ export function createChecker(list: List) {
 
       for (let i = 0; i < tokens.length; i++) {
         let joined = ''
-        for (let j = i; j < Math.min(tokens.length, i + MAX_WINDOW); j++) {
+        for (let j = i; j < Math.min(tokens.length, i + maxWindow); j++) {
           const before = joined.length
           joined += tokens[j]!.key
           const width = j - i + 1
@@ -193,6 +214,7 @@ export function createChecker(list: List) {
             const suffix = joined.slice(len)
             for (const t of exact.get(joined.slice(0, len)) ?? []) {
               if (t.words !== width) continue
+              if (t.brand) continue
               if (t.mode === 'prefix' || (t.item.level !== 'info' && SUFFIXES.has(suffix))) add(t, i, j)
             }
           }
@@ -231,7 +253,7 @@ export function createChecker(list: List) {
 
   return function check(text: string, options: CheckOptions): Report {
     const flat = plain(text).replace(/\s+/g, ' ')
-    const product = options.product ?? detectProduct(text)
+    const product = options.product ?? (findBarcodes(text).length ? 'medicine' : detectProduct(text))
     const matches = findMatches(text, product, options.approved ?? new Set())
 
     const hasIngredientHeading = HEADING.test(flat)
@@ -264,13 +286,17 @@ function tidy(found: Match[]): Match[] {
           o.start <= m.start &&
           o.end >= m.end &&
           o.end - o.start > m.end - m.start &&
+          (m.approved || !o.approved) &&
           isStricterOrEqual(o.level, m.level),
       ),
   )
   const byItem = new Map<string, Match>()
   for (const m of kept) {
     const prev = byItem.get(m.item.id)
-    if (!prev || (prev.similar && !m.similar)) byItem.set(m.item.id, m)
+    // Onaysız eşleşme onaylının arkasında kaybolmaz.
+    const better =
+      !prev || (prev.similar && !m.similar) || (prev.approved && !m.approved && !m.similar)
+    if (better) byItem.set(m.item.id, m)
   }
   const rank = { danger: 0, ask: 1, info: 2 }
   return [...byItem.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.start - b.start)

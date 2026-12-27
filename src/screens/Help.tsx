@@ -87,7 +87,7 @@ export function Help() {
       <section className="fine">
         <h2>Bu uygulama hakkında</h2>
         <p>
-          Liste {list.items.length} madde içerir, sürümü {list.version}. Yayımlanmış kaynaklardan
+          Liste {list.items.length} madde ve Türkiye’de satılan {list.brandCount} ilaç markası içerir, sürümü {list.version}. Yayımlanmış kaynaklardan
           derlendi, <b>henüz bir doktor tarafından gözden geçirilmedi</b>. Doktorunun söylediği her
           zaman önce gelir.
         </p>

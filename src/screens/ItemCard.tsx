@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { AskIcon, CheckIcon, InfoIcon, StopIcon } from '../icons'
 import type { Match } from '../lib/check'
-import type { Item } from '../lib/list'
+import type { Brand, Item } from '../lib/list'
 import { saveFamily, useFamily } from '../lib/store'
 
 const LEVEL = {
@@ -11,26 +11,32 @@ const LEVEL = {
   approved: { label: 'Uygun, ailen onayladı', icon: CheckIcon },
 }
 
+const DANGER_MESSAGE = 'Kullanma, yeme veya sürme. Ailene ya da doktoruna haber ver.'
+
 interface Props {
   item: Item
   match?: Match
   /** Aramada eşleşen ad */
   term?: string
+  brand?: Brand
 }
 
-export function ItemCard({ item, match, term }: Props) {
+export function ItemCard({ item, match, term, brand = match?.brand }: Props) {
   const { approved } = useFamily()
-  const isApproved = item.level === 'ask' && approved.includes(item.id) && !match?.similar
-  const level = isApproved ? 'approved' : (match?.level ?? item.level)
+  const allowed = item.level === 'ask' && approved.includes(item.id)
+  const isApproved = match ? match.approved : allowed && !brand?.mixed && brand?.level !== 'danger'
+  // Aramada markanın kendi hükmü, bağlı olduğu maddeden sıkı olabilir.
+  const level = isApproved ? 'approved' : (match?.level ?? brand?.level ?? item.level)
   const { label, icon: Icon } = LEVEL[level]
-  const otherName = term && term !== item.name ? term : item.nameEn
+  const title = brand && !match?.similar ? brand.name : item.name
+  const otherName = title !== item.name ? item.name : term && term !== item.name ? term : item.nameEn
 
   return (
     <details className={`item ${level}`}>
       <summary>
         <Icon />
         <span className="names">
-          <b>{item.name}</b>
+          <b>{title}</b>
           <small>{otherName}</small>
         </span>
         <span className="tag">{label}</span>
@@ -42,12 +48,33 @@ export function ItemCard({ item, match, term }: Props) {
             {match.similar && '. Harfler tam tutmuyor, yazıyı üründen kontrol et.'}
           </p>
         )}
-        <p>{item.message}</p>
+        {brand && (
+          <p>
+            <b>{brand.name}</b>
+            {brand.ingredients && `, içindeki etkin madde: ${brand.ingredients}`}.
+            {brand.leafletForbids && ' Kendi kullanma talimatı G6PD eksikliğinde kullanmayın diyor.'}
+            {/^https:/.test(brand.leafletUrl) && (
+              <>
+                {' '}
+                <a href={brand.leafletUrl} target="_blank" rel="noreferrer">
+                  Kullanma talimatı
+                </a>
+              </>
+            )}
+          </p>
+        )}
+        <p>{level === 'danger' ? DANGER_MESSAGE : item.message}</p>
         {item.note && <p>{item.note}</p>}
         {item.sourcesDisagree && <p>Kaynaklar bu madde için farklı şeyler söylüyor.</p>}
         <p className="fine">
           <b>Diğer adları:</b> {item.names.slice(1).join(', ')}
         </p>
+        {item.brands.length > 0 && (
+          <details className="fine brands">
+            <summary>Türkiye’deki {item.brands.length} marka</summary>
+            <p>{item.brands.map((b) => b.name).join(', ')}</p>
+          </details>
+        )}
         {item.sources.length > 0 && (
           <ul className="fine">
             {item.sources.map((s) => (
@@ -64,7 +91,7 @@ export function ItemCard({ item, match, term }: Props) {
             ))}
           </ul>
         )}
-        {item.level === 'ask' && <Approval item={item} isApproved={isApproved} />}
+        {item.level === 'ask' && !brand?.mixed && <Approval item={item} isApproved={allowed} />}
       </div>
     </details>
   )

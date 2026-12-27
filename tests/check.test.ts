@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import extra from '../data/ek_terimler.json'
 import raw from '../data/g6pd_liste.json'
 import { type CheckOptions, createChecker } from '../src/lib/check'
+import { plain } from '../src/lib/normalize'
 import { buildList, search } from '../src/lib/list'
 
 const list = buildList(raw, extra)
@@ -17,7 +18,7 @@ describe('liste', () => {
       if (t.mode === 'search_only') continue
       for (const text of [t.term, t.term.toUpperCase()]) {
         const v = verdict(`Xxxx, ${text}, zzzz`, {
-          product: /^[A-Z]{2,4}$/.test(t.term) ? 'medicine' : 'unknown',
+          product: t.brand || /^[A-Z]{2,4}$/.test(t.term) ? 'medicine' : 'unknown',
         })
         if (t.item.level === 'danger') expect(v, text).toBe('danger')
         if (t.item.level === 'ask') expect(['ask', 'danger'], text).toContain(v)
@@ -27,7 +28,7 @@ describe('liste', () => {
 
   it('tanınmayan hüküm "bilgi" sayılmaz', () => {
     const items = [{ ...raw.items[0]!, verdict: 'YENİ' }]
-    expect(buildList({ ...raw, items, terms: [] }).items[0]!.level).toBe('ask')
+    expect(buildList({ ...raw, items, terms: [], brands_tr: [] }).items[0]!.level).toBe('ask')
   })
 
   it('çalışma notları ekrana çıkmaz', () => {
@@ -89,8 +90,41 @@ describe('kontrol', () => {
   })
 })
 
+describe('Türkiye markaları', () => {
+  const box = (name: string) => `${name} 500 mg 20 tablet`
+  it('her barkod ürünü bulur ve hükmü yumuşamaz', () => {
+    for (const [code, brand] of list.barcodes) {
+      const v = verdict(`8 kutu ${code}`)
+      expect(v, brand.name).toBe(brand.level === 'danger' ? 'danger' : 'ask')
+      expect(search(list, list.items, code)[0]?.brand?.name).toBe(brand.name)
+    }
+  })
+  it('her marka aramada ilk sonuçta en sıkı hükmüyle çıkar', () => {
+    for (const b of new Set(list.barcodes.values())) {
+      const hits = search(list, list.items, b.name)
+      const letters = (n = '') => plain(n).replace(/[^a-z0-9]/g, '')
+      const hit = hits.find((h) => letters(h.brand?.name) === letters(b.name))
+      expect(hit?.brand?.level, b.name).toBe(b.level)
+    }
+  })
+  it('marka gıda etiketinde aranmaz', () => {
+    const brand = list.terms.find((t) => t.brand && t.mode === 'word' && t.words === 1)!.term
+    expect(verdict(box(brand))).not.toBe('clear')
+    expect(verdict(`İçindekiler: su, ${brand}, tuz. Enerji 40 kcal`)).toBe('clear')
+  })
+  it('parasetamol onayı karışık ilacı onaylamaz', () => {
+    const approved = new Set([idOf('Paracetamol')])
+    expect(verdict('Etkin madde: parasetamol 500 mg tablet', { approved })).toBe('clear')
+    expect(verdict('A-FERİN kapsül Etkin madde: parasetamol, klorfeniramin', { approved })).toBe('ask')
+    expect(verdict('PAROL 500 mg tablet Etkin madde: parasetamol', { approved })).toBe('clear')
+  })
+  it('kendi talimatı yasaklayan ürün kaçın olur', () => {
+    for (const n of ['BENICAL COLD', 'COLDASON']) expect(verdict(box(n)), n).toBe('danger')
+  })
+})
+
 describe('arama', () => {
-  const found = (q: string) => search(list.items, q).map((h) => h.item.nameEn).join('|')
+  const found = (q: string) => search(list, list.items, q).map((h) => h.item.nameEn).join('|')
   it('ilk üç harfle, aksansız da bulur', () => {
     expect(found('ba')).toBe('')
     expect(found('bak')).toMatch(/Fava bean/)

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { ingredientsAreClear } from '../src/lib/quality'
+import { ingredientsAreClear, missedWords } from '../src/lib/quality'
 
 const line = (text: string, confidence: number) => ({ text, confidence })
 
@@ -18,4 +18,9 @@ it('bölümün dışındaki bulanıklık sayılmaz', () => {
       line('karışık bulanık satırlar', 20),
     ]),
   ).toBe(true)
+})
+
+it('diğer okumada atlanmış kelimeler sayılır', () => {
+  expect(missedWords(['Farine', 'levure', 'sel'], 'farine de blé, levure, eau')).toBe(0)
+  expect(missedWords(['colorant', 'levure', 'poivre'], 'fit - farine de blé - beurre')).toBe(3)
 })

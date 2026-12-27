@@ -25,16 +25,16 @@ export function SearchScreen() {
     () => sorted.filter((i) => !categories || categories.includes(i.category)),
     [categories],
   )
-  const hits = useMemo(() => search(inGroup, deferred), [inGroup, deferred])
+  const hits = useMemo(() => search(list, inGroup, deferred), [inGroup, deferred])
 
   return (
     <div className="wrap page">
-      <h1>Madde, ilaç veya yiyecek ara</h1>
+      <h1>Madde, ilaç markası veya yiyecek ara</h1>
       <input
         id="search"
         type="search"
         aria-label="Arama"
-        placeholder="İlk 3 harf yeter: bak, sül, asp"
+        placeholder="İlk 3 harf yeter: bak, sül, par"
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="none"
@@ -65,7 +65,7 @@ export function SearchScreen() {
       </div>
       <div className="items">
         {deferred
-          ? hits.map((h) => <ItemCard key={h.item.id} item={h.item} term={h.term} />)
+          ? hits.map((h) => <ItemCard key={h.item.id} item={h.item} term={h.term} brand={h.brand} />)
           : inGroup.map((i) => <ItemCard key={i.id} item={i} />)}
       </div>
     </div>

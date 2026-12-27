@@ -1,5 +1,5 @@
 import { HEADING } from './check'
-import { plain } from './normalize'
+import { plain, skeleton } from './normalize'
 
 export interface Line {
   text: string
@@ -28,4 +28,12 @@ export function ingredientsAreClear(lines: Line[]): boolean {
     if ((text.match(/\p{L}/gu) ?? []).length >= 10 && confidence < MIN_CONFIDENCE) return false
   }
   return true
+}
+
+/** Bir okumada güvenle görülen, ama diğer okumanın yazısında hiç geçmeyen kelimelerin sayısı */
+export function missedWords(sure: string[], text: string): number {
+  const compact = (t: string) => skeleton(t).replace(/[^\p{L}\p{N}]/gu, '')
+  const seen = compact(text)
+  const words = new Set(sure.map(compact).filter((w) => w.length >= 5))
+  return [...words].filter((w) => !seen.includes(w)).length
 }

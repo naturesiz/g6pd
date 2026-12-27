@@ -1,5 +1,11 @@
 /** Metin okumadan önce fotoğrafı küçültür, griye çevirir ve gölgeleri düzler. */
-export async function prepare(file: Blob, maxSide: number, turn: 0 | 90 | 180 | 270 = 0) {
+export async function prepare(
+  file: Blob,
+  maxSide: number,
+  turn: 0 | 90 | 180 | 270 = 0,
+  /** Gölge düzleme iri harflerin içini boşaltır; iri yazı okunurken kapatılır. */
+  even = true,
+) {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   const longest = Math.max(bitmap.width, bitmap.height)
   // Küçük fotoğraflar da büyütülür; okuma motoru yaklaşık 30 piksellik harf ister.
@@ -18,7 +24,7 @@ export async function prepare(file: Blob, maxSide: number, turn: 0 | 90 | 180 | 
   ctx.drawImage(bitmap, -w / 2, -h / 2, w, h)
   bitmap.close()
 
-  flatten(ctx, canvas)
+  if (even) flatten(ctx, canvas)
   return canvas
 }
 

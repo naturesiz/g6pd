@@ -558,3 +558,8 @@ nav [aria-current] {
     grid-template-columns: 1fr;
   }
 }
+.brands summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}

@@ -30,7 +30,7 @@ maddeleri 4 rakamlı şifreyle o cihazda onaylayabilir. KAÇIN düzeyi onaylanam
 - `data/g6pd_liste.json`: ana liste. Yenisiyle değiştirmek yeterlidir.
 - `data/ek_terimler.json`: gerçek etiketlerde rastlanan, ana listede olmayan adlar.
 
-`npm test` listedeki her adın bulunabildiğini kontrol eder.
+`npm test` listedeki her adın bulunabildiğini kontrol eder. Liste, Türkiye'de satılan ilaç markalarını ve barkodlarını da içerir; markalar gıda etiketinde aranmaz.
 
 ## Bakla görselleri
 
