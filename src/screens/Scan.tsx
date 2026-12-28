@@ -1,16 +1,17 @@
 import { type ChangeEvent, type JSX, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import bean from '../assets/bakla.webp'
-import { AskIcon, BlurIcon, CameraIcon, CheckIcon, HomeIcon, MenuIcon, PhotoIcon, SearchIcon, StopIcon } from '../icons'
+import { AskIcon, BlurIcon, CameraIcon, CheckIcon, HomeIcon, MenuIcon, PhotoIcon, ScanIcon, SearchIcon, StopIcon } from '../icons'
 import type { Match, Product, Report, Verdict } from '../lib/check'
 import { type CheckEntry, type Entry, remember } from '../lib/history'
 import { thumbnail } from '../lib/image'
-import { type Reading, type Script, prepareScript, readPhoto } from '../lib/ocr'
+import { type Pass, type Reading, type Script, inOrder, prepareScript, readPhoto } from '../lib/ocr'
 import { headline } from '../lib/reason'
 import { clipOf, isAsianPhoto, readRate, reportOf, textOf } from '../lib/report'
 import { type Clip, clipMatches } from '../lib/spot'
 import { useFamily } from '../lib/store'
 import { type Mood, Mascot } from '../Mascot'
 import { ItemCard } from './ItemCard'
+import { Live } from './Live'
 import { Recent } from './Recent'
 
 interface Photo {
@@ -19,6 +20,8 @@ interface Photo {
   /** Son kontrollerden açılan fotoğrafın kendisi saklanmadığı için yoktur */
   file?: File
   thumb?: string
+  /** Otomatik taramada kamera açıkken okunan yazı */
+  live?: Pass
   clips?: Clip[]
   reading?: Reading
   failed?: boolean
@@ -34,8 +37,6 @@ const SCRIPTS: { id: Script; label: string }[] = [
 const PRODUCTS = { food: 'Yiyecek, içecek', medicine: 'İlaç, vitamin, takviye', menu: 'Restoran menüsü' }
 
 let nextId = 1
-// Fotoğraflar sırayla okunur; telefonun belleği dolmasın. Sıra, ekran sıfırlansa da korunur.
-let queue = Promise.resolve()
 
 /** home: boş ana ekran, busy: okunuyor, urgent: riskli madde bulundu */
 export type ScanStatus = 'home' | 'busy' | 'result' | 'urgent'
@@ -63,6 +64,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
   const [product, setProduct] = useState<Product | undefined>(saved?.product)
   const [script, setScript] = useState<Script>(saved?.script ?? 'latin')
   const family = useFamily()
+  const [scanning, setScanning] = useState(false)
   const [loading, setLoading] = useState<'busy' | 'failed'>()
   const scriptRef = useRef<Script>(script)
 
@@ -70,18 +72,22 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
     const files = [...(e.target.files ?? [])]
     e.target.value = ''
     if (!files.length) return
-    setComplete(false)
     if (kind) setProduct(kind)
-    const added = files.map((file) => ({ file, id: nextId++, url: URL.createObjectURL(file) }))
+    add(files)
+  }
+
+  function add(files: File[], live?: Pass) {
+    setComplete(false)
+    const added = files.map((file) => ({ file, live, id: nextId++, url: URL.createObjectURL(file) }))
     setPhotos((p) => [...p, ...added])
     added.forEach((p) => read(p, script))
   }
 
-  function read({ id, file }: Photo, as: Script) {
+  function read({ id, file, live }: Photo, as: Script) {
     if (!file) return
-    queue = queue.then(async () => {
+    void inOrder(async () => {
       const thumb = await thumbnail(file).catch(() => '')
-      const result = await readPhoto(file, as).then(
+      const result = await readPhoto(file, as, live).then(
         async ({ spots, ...reading }) => ({
           reading,
           thumb,
@@ -125,7 +131,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
   // Tehlike bulunduysa diğer fotoğrafların bitmesi beklenmez.
   const showReport = started && (!busy || report.verdict === 'danger')
 
-  const status = !started ? 'home' : !showReport ? 'busy'
+  const status = scanning ? 'busy' : !started ? 'home' : !showReport ? 'busy'
     : report.verdict === 'danger' || report.verdict === 'ask' ? 'urgent' : 'result'
   useEffect(() => onStatus(status), [status, onStatus])
 
@@ -142,6 +148,17 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
       script,
     })
   }, [started, busy, entryId, photos, typed, complete, product, script])
+
+  const scanner = scanning && (
+    <Live
+      onClose={() => setScanning(false)}
+      onCapture={(file, live) => {
+        setScanning(false)
+        add([file], live)
+        window.scrollTo(0, 0)
+      }}
+    />
+  )
 
   const scripts = (
     <div className="script">
@@ -169,6 +186,12 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
   const needsPhoto = report.verdict === 'unread' || report.verdict === 'partial'
   const pickers = (
     <div className="pickers">
+      {script === 'latin' && report.product !== 'menu' && (
+        <button className="outline big" onClick={() => setScanning(true)}>
+          <ScanIcon />
+          Otomatik tara
+        </button>
+      )}
       <label className={needsPhoto ? 'solid big' : 'outline big'}>
         <CameraIcon />
         {report.product === 'menu' ? 'Bir sayfa daha çek' : 'Bir yüzünü daha çek'}
@@ -185,6 +208,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
   if (!started) {
     return (
       <div className="wrap home">
+        {scanner}
         <header>
           <img src={bean} alt="" width="560" height="541" />
           <div>
@@ -201,6 +225,15 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
             </span>
             <input type="file" accept="image/*" capture="environment" onChange={addPhotos} />
           </label>
+          {script === 'latin' && (
+            <button className="tile auto" onClick={() => setScanning(true)}>
+              <ScanIcon />
+              <span>
+                <b>Otomatik tara</b>
+                <small>Kamerayı ilaç kutusuna tut, gerekli yeri kendisi yakalar</small>
+              </span>
+            </button>
+          )}
           <button className="tile" onClick={onSearch}>
             <SearchIcon />
             <b>Ara</b>
@@ -243,6 +276,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
 
   return (
     <>
+      {scanner}
       <div aria-live="polite">
         {showReport ? (
           <Banner
@@ -527,8 +561,10 @@ function Completeness({
   }
   return (
     <section className="question">
-      <h2>İçindekiler bölümünün tamamı fotoğrafta mı?</h2>
-      <p>İlk kelimeden son noktaya kadar görünmeli. Kesik ya da kıvrımda kalan yer olmamalı.</p>
+      <h2>
+        {report.product === 'medicine' ? 'Etkin madde yazısının' : 'İçindekiler bölümünün'} tamamı fotoğrafta mı?
+      </h2>
+      <p>Yalnız fotoğraftaki yazı kontrol edildi. İlk kelimeden son noktaya kadar görünmeli. Kesik ya da kıvrımda kalan yer olmamalı.</p>
       <button className="solid" onClick={onYes}>
         Evet, tamamı görünüyor
       </button>

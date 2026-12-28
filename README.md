@@ -16,6 +16,10 @@ Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dille
 
 `src/lib/warning.ts`, G6PD eksikliği veya favizm geçen cümleyi bulur. Cümle "kullanmayın" diyorsa ya da "aşağıdaki durumlarda KULLANMAYINIZ" başlığının altındaysa sonuç kırmızı, yalnız söz ediyorsa sarıdır. "Hemolitik anemi" aranmaz; ilgisiz ilaçların yan etkilerinde de geçer.
 
+## Otomatik tarama
+
+"Otomatik tara" kamerayı uygulamanın içinde açar (`src/screens/Live.tsx`, `src/lib/live.ts`). Kayıtlı barkod, etkin madde ya da içindekiler başlığı, listedeki riskli bir ad veya G6PD uyarısı görününce kareyi kendisi yakalar. Yasak madde görülürse sonuç hemen çıkar; diğer kareler ayrıntılı okunur ve yalnız o karenin kontrol edildiği söylenir. iPhone, ana ekrandan açılan uygulamada kamera iznini her açılışta yeniden sorar ([WebKit 215884](https://bugs.webkit.org/show_bug.cgi?id=215884)).
+
 ## Barkod ve menü
 
 - `src/lib/barcode.ts` her fotoğrafta barkod ve karekod arar (zxing-wasm, cihazda çalışır). Kayıtlı ilaç yasaksa yazı beklenmeden kırmızı çıkar. Kayıtlı olmayan barkod hiçbir zaman güvenli sayılmaz.

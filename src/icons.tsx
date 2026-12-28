@@ -87,6 +87,11 @@ export const MenuIcon = () => (
     <path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 3v18M17 3c-2.5 1.5-3 4-3 7 0 2 1 3 3 3Zm0 0v18" />
   </Icon>
 )
+export const ScanIcon = () => (
+  <Icon>
+    <path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M7 9h10M7 12.5h10M7 16h6" />
+  </Icon>
+)
 export const TextIcon = () => (
   <Icon>
     <path d="M5 7h14M5 12h14M5 17h8" />

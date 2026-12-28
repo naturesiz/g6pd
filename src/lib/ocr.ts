@@ -101,14 +101,34 @@ async function readOnce(
   return { text: data.text, good, total, readable, clear: readable && ingredientsAreClear(lines), sure, spots }
 }
 
-/** Fotoğraftaki barkodu, sonra yazıyı okur. Barkod tek başına yasak bir ilacı gösteriyorsa yazı beklenmez. */
-export async function readPhoto(file: Blob, script: Script = 'latin'): Promise<Pass> {
+// Okuyucu tektir ve telefonun belleği sınırlıdır; bütün okumalar sıraya girer.
+let queue: Promise<unknown> = Promise.resolve()
+
+export function inOrder<T>(task: () => Promise<T>): Promise<T> {
+  const result = queue.then(task)
+  queue = result.catch(() => {})
+  return result
+}
+
+/** Kamera açıkken bir kareyi tek seferde okur. Tek okuma yanılabildiği için hiçbir zaman "tamamı net" sayılmaz. */
+export async function readLive(file: Blob): Promise<Pass> {
+  return { ...(await readOnce(await getWorker(), file, 1600, 0)), clear: false }
+}
+
+const isDanger = (text: string) => check(text, { readable: false, complete: false }).verdict === 'danger'
+
+/**
+ * Fotoğraftaki barkodu, sonra yazıyı okur. Barkod ya da kameranın o karede okuduğu yazı (`live`)
+ * tek başına yasak bir maddeyi gösteriyorsa ayrıntılı okuma beklenmez.
+ */
+export async function readPhoto(file: Blob, script: Script = 'latin', live?: Pass): Promise<Pass> {
+  if (live && isDanger(live.text)) return live
   const codes = await readBarcodeLines(file).catch(() => ({ text: '', spots: [] }))
-  if (codes.text && check(codes.text, { readable: false, complete: false }).verdict === 'danger') {
+  if (codes.text && isDanger(codes.text)) {
     return { ...codes, good: 0, total: 0, readable: false, clear: false, sure: [] }
   }
   const pass = await readText(file, script)
-  return codes.text ? { ...pass, ...joinTexts([codes, pass]) } : pass
+  return { ...pass, ...joinTexts([codes, ...(live ? [live] : []), pass].filter((p) => p.text)) }
 }
 
 function joinTexts(parts: Pick<Pass, 'text' | 'spots'>[]): Pick<Pass, 'text' | 'spots'> {
