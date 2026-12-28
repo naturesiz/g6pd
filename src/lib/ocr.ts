@@ -1,5 +1,7 @@
 import { type Worker, createWorker, OEM, PSM } from 'tesseract.js'
+import { readBarcodeLines } from './barcode'
 import { detectProduct } from './check'
+import { check } from './data'
 import { prepare } from './image'
 import { type Line, ingredientsAreClear, missedWords } from './quality'
 import type { Spot, View } from './spot'
@@ -99,12 +101,34 @@ async function readOnce(
   return { text: data.text, good, total, readable, clear: readable && ingredientsAreClear(lines), sure, spots }
 }
 
+/** Fotoğraftaki barkodu, sonra yazıyı okur. Barkod tek başına yasak bir ilacı gösteriyorsa yazı beklenmez. */
+export async function readPhoto(file: Blob, script: Script = 'latin'): Promise<Pass> {
+  const codes = await readBarcodeLines(file).catch(() => ({ text: '', spots: [] }))
+  if (codes.text && check(codes.text, { readable: false, complete: false }).verdict === 'danger') {
+    return { ...codes, good: 0, total: 0, readable: false, clear: false, sure: [] }
+  }
+  const pass = await readText(file, script)
+  return codes.text ? { ...pass, ...joinTexts([codes, pass]) } : pass
+}
+
+function joinTexts(parts: Pick<Pass, 'text' | 'spots'>[]): Pick<Pass, 'text' | 'spots'> {
+  let text = ''
+  const spots: Spot[] = []
+  for (const part of parts) {
+    if (text) text += '\n\n'
+    const shift = text.length
+    for (const s of part.spots) spots.push({ ...s, start: s.start + shift, end: s.end + shift })
+    text += part.text
+  }
+  return { text, spots }
+}
+
 /**
  * Fotoğrafı iki ayrı sayfa düzeniyle okur ve bulunan yazıyı birleştirir.
  * Otomatik düzen eğik etikette satır başlarını, tek blok düzeni iri marka adını atlayabiliyor.
  * İkinci okuma ilkinde olmayan kelimeler bulursa yazının tamamı okunmuş sayılmaz.
  */
-export async function readPhoto(file: Blob, script: Script = 'latin'): Promise<Pass> {
+async function readText(file: Blob, script: Script): Promise<Pass> {
   if (script !== 'latin') {
     // İki okuyucu birden açık kalırsa eski iPhone'larda bellek yetmeyebilir.
     current?.then((w) => w.terminate()).catch(() => {})
@@ -121,16 +145,8 @@ export async function readPhoto(file: Blob, script: Script = 'latin'): Promise<P
   }
   const [main, other] = reading.good >= block.good ? [reading, block] : [block, reading]
   const missed = missedWords(other.sure, main.text)
-  let text = ''
-  const spots: Spot[] = []
-  for (const pass of passes) {
-    if (text) text += '\n\n'
-    const shift = text.length
-    for (const s of pass.spots) spots.push({ ...s, start: s.start + shift, end: s.end + shift })
-    text += pass.text
-  }
   // Atlanan kelimeler de okunamayanlardan sayılır.
-  return { ...main, total: main.total + missed, clear: main.clear && missed < 3, text, spots }
+  return { ...main, total: main.total + missed, clear: main.clear && missed < 3, ...joinTexts(passes) }
 }
 
 const SIDE = 2400

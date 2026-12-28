@@ -215,7 +215,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
               <ol>
                 <li>Yazıya yaklaş, kadrajı içindekiler bölümü doldursun.</li>
                 <li>Işığın yazıda parlamamasına dikkat et.</li>
-                <li>İlaçta kutunun etkin madde yazan yüzünü çek.</li>
+                <li>İlaçta kutunun etkin madde yazan yüzünü ve barkodunu çek.</li>
               </ol>
             </details>
             {typing ? (
@@ -263,6 +263,15 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
               ))}
             </section>
           )}
+          {showReport && report.unknownBarcode && report.verdict !== 'clear' && report.verdict !== 'danger' && (
+            <section className="question">
+              <h2>Barkod okundu, ama kayıtlı değil</h2>
+              <p>
+                {report.unknownBarcode} numaralı ürün, kayıtlı ilaçlar arasında yok. Bu, güvenli olduğu
+                anlamına gelmez. İçindekiler ya da etkin madde yazan yüzünü çek.
+              </p>
+            </section>
+          )}
           {pickers}
           {showReport && (report.verdict === 'unread' || (asianPhoto && report.verdict === 'partial')) && (
             <section className="question">
@@ -294,6 +303,9 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
                       ? 'Açılamadı, sil ve yeniden çek'
                       : !p.reading
                         ? 'Okunuyor'
+                        // Yasak ilaç barkoddan anlaşıldıysa yazı okunmaz.
+                        : readRate([p]) === undefined
+                          ? 'Barkod okundu'
                         : p.reading.clear || (script !== 'latin' && p.reading.readable)
                           ? `Net okunan: %${readRate([p])}`
                           : p.reading.readable

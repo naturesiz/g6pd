@@ -37,6 +37,8 @@ export interface Report {
   matches: Match[]
   product: Product
   hasIngredientHeading: boolean
+  /** Okunan ama ilaç kayıtlarında bulunmayan barkod */
+  unknownBarcode?: string
 }
 
 export interface CheckOptions {
@@ -353,7 +355,8 @@ export function createChecker(list: List) {
     else if (product === 'medicine' && !matches.some((m) => m.approved)) verdict = 'ask'
     else verdict = 'clear'
 
-    return { verdict, matches, product, hasIngredientHeading }
+    const unknownBarcode = [...text.matchAll(/^Barkod (\d{8,14})$/gm)].find((m) => !list.barcodes.has(m[1]!))?.[1]
+    return { verdict, matches, product, hasIngredientHeading, unknownBarcode }
   }
 }
 

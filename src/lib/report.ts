@@ -44,12 +44,14 @@ export function clipOf(match: Match, photos: { reading?: Reading; clips?: Clip[]
  * Fark edilen kelimelerin yüzde kaçı net okundu? Okuyucunun hiç görmediği yazı bu orana girmez,
  * bu yüzden yüksek bir oran etiketin tamamının okunduğunu göstermez.
  */
-export function readRate(photos: { reading?: Reading }[]): number {
+export function readRate(photos: { reading?: Reading }[]): number | undefined {
   let good = 0
   let total = 0
   for (const { reading } of photos) {
     good += reading?.good ?? 0
     total += reading?.total ?? 0
   }
+  // Yalnız barkodu okunan fotoğrafta yazı oranı yoktur.
+  if (!total && photos.some((p) => p.reading?.text.startsWith('Barkod '))) return
   return total ? Math.min(100, Math.floor((100 * good) / total)) : 0
 }
