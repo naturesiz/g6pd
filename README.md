@@ -16,6 +16,11 @@ Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dille
 
 `src/lib/warning.ts`, G6PD eksikliği veya favizm geçen cümleyi bulur. Cümle "kullanmayın" diyorsa ya da "aşağıdaki durumlarda KULLANMAYINIZ" başlığının altındaysa sonuç kırmızı, yalnız söz ediyorsa sarıdır. "Hemolitik anemi" aranmaz; ilgisiz ilaçların yan etkilerinde de geçer.
 
+## Barkod ve menü
+
+- `src/lib/barcode.ts` her fotoğrafta barkod ve karekod arar (zxing-wasm, cihazda çalışır). Kayıtlı ilaç yasaksa yazı beklenmeden kırmızı çıkar. Kayıtlı olmayan barkod hiçbir zaman güvenli sayılmaz.
+- Menü fotoğrafında her riskli yemek ayrı gösterilir. Bulunmazsa sonuç "Garsona sor" olur ve garson kartı açılır; menüden mavi sonuç çıkmaz.
+
 ## Ana ekran ve son kontroller
 
 - Ekrana dokunulmazsa uygulama ana ekrana döner: 2 dakika, "Tehlikeli" ve "Önce sor" sonuçlarında ve Yardım'da 5 dakika (`src/App.tsx`, `idleLimit`). Etiket okunurken beklemez, son 15 saniyede haber verir.

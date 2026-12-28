@@ -177,3 +177,28 @@ describe('ilaç kutusu başlıkları', () => {
       expect(detectProduct(text), text).not.toBe('medicine')
   })
 })
+
+describe('menü', () => {
+  const menu = (text: string) => check(text, { ...full, product: 'menu' })
+
+  it('her riskli yemeği ayrı gösterir', () => {
+    const report = menu('Zeytinyağlı bakla 180 TL\nMercimek çorbası 90 TL\nFava 150 TL\nBaklalı enginar 200 TL')
+    expect(report.verdict).toBe('danger')
+    expect(report.matches.map((m) => m.found)).toEqual(['Zeytinyağlı bakla', 'Fava', 'Baklalı enginar'])
+  })
+
+  it('birkaç kez okunan aynı yemeği bir kez gösterir', () => {
+    expect(menu('Bakla çorbası 90 TL\nBakla salatası 80 TL\n\nBakla çorbası\nBakla salatası\n90 TL').matches).toHaveLength(2)
+  })
+
+  it('riskli yemek yoksa da "yasaklı madde bulunmadı" demez', () => {
+    expect(menu('İçindekiler\nTavuk şiş 300 TL').verdict).toBe('partial')
+  })
+
+  it('alt alta fiyatlardan menü olduğunu anlar', () => {
+    expect(detectProduct('Çorba 90 TL\nPilav 80 TL\nTavuk 250 TL\nAyran 40 TL')).toBe('menu')
+    expect(detectProduct('Soup £6\nPie £12\nTart £7\nTea £3')).toBe('menu')
+    expect(detectProduct('Makarna 35 TL')).toBe('unknown')
+    expect(detectProduct('İçindekiler: un. 10 TL 20 TL 30 TL 40 TL')).toBe('food')
+  })
+})

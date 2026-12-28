@@ -101,7 +101,7 @@ export function ItemCard({ item, match, clip, term, brand = match?.brand }: Prop
         {match && (
           <dl className="why">
             <div>
-              <dt>Etikette okunan</dt>
+              <dt>Okunan yazı</dt>
               <dd>
                 {clip && <img src={clip} alt="Kelimenin fotoğraftaki yeri" />}
                 {match.quote ? <q>{match.quote}</q> : <mark className={match.level}>{match.found}</mark>}

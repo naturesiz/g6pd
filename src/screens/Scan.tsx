@@ -1,6 +1,6 @@
 import { type ChangeEvent, type JSX, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import bean from '../assets/bakla.webp'
-import { AskIcon, BlurIcon, CameraIcon, CheckIcon, HomeIcon, PhotoIcon, SearchIcon, StopIcon } from '../icons'
+import { AskIcon, BlurIcon, CameraIcon, CheckIcon, HomeIcon, MenuIcon, PhotoIcon, SearchIcon, StopIcon } from '../icons'
 import type { Match, Product, Report, Verdict } from '../lib/check'
 import { type CheckEntry, type Entry, remember } from '../lib/history'
 import { thumbnail } from '../lib/image'
@@ -31,6 +31,8 @@ const SCRIPTS: { id: Script; label: string }[] = [
   { id: 'zh', label: 'Çince 中文' },
 ]
 
+const PRODUCTS = { food: 'Yiyecek, içecek', medicine: 'İlaç, vitamin, takviye', menu: 'Restoran menüsü' }
+
 let nextId = 1
 // Fotoğraflar sırayla okunur; telefonun belleği dolmasın. Sıra, ekran sıfırlansa da korunur.
 let queue = Promise.resolve()
@@ -44,11 +46,13 @@ interface Props {
   onStatus: (status: ScanStatus) => void
   onHome: () => void
   onHelp: () => void
+  /** Garson kartını, etiketin yazısına uygun dilde açar */
+  onCard: (script: Script) => void
   onSearch: () => void
   onOpen: (entry: Entry) => void
 }
 
-export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Props) {
+export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen }: Props) {
   const [entryId] = useState(() => saved?.id ?? `${Date.now()}-${Math.random()}`)
   const [photos, setPhotos] = useState<Photo[]>(
     () => saved?.photos.map((p) => ({ ...p, id: nextId++, url: p.thumb, failed: !p.reading })) ?? [],
@@ -62,11 +66,12 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
   const [loading, setLoading] = useState<'busy' | 'failed'>()
   const scriptRef = useRef<Script>(script)
 
-  function addPhotos(e: ChangeEvent<HTMLInputElement>) {
+  function addPhotos(e: ChangeEvent<HTMLInputElement>, kind?: Product) {
     const files = [...(e.target.files ?? [])]
     e.target.value = ''
     if (!files.length) return
     setComplete(false)
+    if (kind) setProduct(kind)
     const added = files.map((file) => ({ file, id: nextId++, url: URL.createObjectURL(file) }))
     setPhotos((p) => [...p, ...added])
     added.forEach((p) => read(p, script))
@@ -166,7 +171,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
     <div className="pickers">
       <label className={needsPhoto ? 'solid big' : 'outline big'}>
         <CameraIcon />
-        Bir yüzünü daha çek
+        {report.product === 'menu' ? 'Bir sayfa daha çek' : 'Bir yüzünü daha çek'}
         <input type="file" accept="image/*" capture="environment" onChange={addPhotos} />
       </label>
       <label className="outline big">
@@ -198,12 +203,17 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
           </label>
           <button className="tile" onClick={onSearch}>
             <SearchIcon />
-            <b>İsimle ara</b>
+            <b>Ara</b>
           </button>
           <label className="tile">
             <PhotoIcon />
-            <b>Galeriden seç</b>
+            <b>Galeri</b>
             <input type="file" accept="image/*" multiple onChange={addPhotos} />
+          </label>
+          <label className="tile">
+            <MenuIcon />
+            <b>Menü</b>
+            <input type="file" accept="image/*" capture="environment" onChange={(e) => addPhotos(e, 'menu')} />
           </label>
         </div>
         {scripts}
@@ -235,7 +245,8 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
     <>
       <div aria-live="polite">
         {showReport ? (
-          <Banner report={report} rate={photos.length ? readRate(photos) : undefined} onHelp={onHelp} />
+          <Banner
+            report={report} rate={photos.length ? readRate(photos) : undefined} onHelp={onHelp} />
         ) : (
           <section className="banner reading">
             <div className="wrap">
@@ -250,18 +261,23 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
       <div className="wrap result">
         <div>
           {showReport && report.verdict === 'partial' && (
-            <Completeness report={report} asian={asianPhoto} onYes={() => {
+            <Completeness report={report} asian={asianPhoto} onCard={() => onCard(script)} onYes={() => {
                 setComplete(true)
                 window.scrollTo(0, 0)
               }} />
           )}
           {showReport && report.matches.length > 0 && (
             <section>
-              <h2>Etikette bulunanlar</h2>
+              <h2>{report.product === 'menu' ? 'Menüde bulunanlar' : 'Etikette bulunanlar'}</h2>
               {report.matches.map((m) => (
-                <ItemCard key={m.item.id} item={m.item} match={m} clip={clipOf(m, photos)} />
+                <ItemCard key={`${m.item.id}-${m.start}`} item={m.item} match={m} clip={clipOf(m, photos)} />
               ))}
             </section>
+          )}
+          {showReport && report.product === 'menu' && report.verdict !== 'partial' && (
+            <button className="outline big wide" onClick={() => onCard(script)}>
+              Garson kartını aç
+            </button>
           )}
           {showReport && report.unknownBarcode && report.verdict !== 'clear' && report.verdict !== 'danger' && (
             <section className="question">
@@ -324,7 +340,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
             <>
               <fieldset>
                 <legend>Bu ürün ne?</legend>
-                {(['food', 'medicine'] as const).map((p) => (
+                {(['food', 'medicine', 'menu'] as const).map((p) => (
                   <label key={p}>
                     <input
                       type="radio"
@@ -332,7 +348,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
                       checked={report.product === p}
                       onChange={() => setProduct(p)}
                     />
-                    {p === 'food' ? 'Yiyecek, içecek' : 'İlaç, vitamin, takviye'}
+                    {PRODUCTS[p]}
                   </label>
                 ))}
               </fieldset>
@@ -384,6 +400,17 @@ const BANNERS: Record<Verdict, { icon: () => JSX.Element; mood: Mood; title: str
   },
 }
 
+/** Menüde söz konusu olan tek ürün değil, içinden seçilecek yemeklerdir. */
+const MENU_BANNERS: Partial<Record<Verdict, { icon?: () => JSX.Element; title: string; text: string }>> = {
+  danger: { title: 'Menüde riskli yemek var', text: 'Aşağıdakileri seçme. Seçeceğin yemeği garsona da sor.' },
+  ask: { title: 'Menüde sorulacak yemek var', text: 'Aşağıdakileri sormadan seçme. Seçeceğin yemeği garsona da sor.' },
+  partial: {
+    icon: AskIcon,
+    title: 'Garsona sor',
+    text: 'Okunan yemek adlarında riskli madde görülmedi. Ama menü, yemeğin içinde ne olduğunu yazmaz.',
+  },
+}
+
 interface BannerProps {
   report: Report
   /** Fotoğraf varsa, fark edilen yazının net okunan yüzdesi */
@@ -393,10 +420,17 @@ interface BannerProps {
 
 function Banner({ report, rate, onHelp }: BannerProps) {
   const { contactName, contactPhone } = useFamily()
-  const { icon: Icon, mood, title, text } = BANNERS[report.verdict]
+  const isMenu = report.product === 'menu'
+  const { icon: Icon, mood, title, text } = {
+    ...BANNERS[report.verdict],
+    ...(isMenu ? MENU_BANNERS[report.verdict] : undefined),
+  }
   const unknownMedicine =
     report.verdict === 'ask' && !report.matches.some((m) => m.level === 'ask' && !m.approved)
-  const reason = headline(report.matches.filter((m) => m.level === report.verdict && !m.approved))
+  const reason = headline(
+    report.matches.filter((m) => m.level === report.verdict && !m.approved),
+    isMenu ? 'Menüde' : undefined,
+  )
   const urgent = report.verdict === 'danger' || report.verdict === 'ask'
 
   return (
@@ -443,11 +477,24 @@ function Completeness({
   report,
   asian,
   onYes,
+  onCard,
 }: {
   report: Report
   asian: boolean
   onYes: () => void
+  onCard: () => void
 }) {
+  if (report.product === 'menu') {
+    return (
+      <section className="question">
+        <h2>Garsona bu kartı göster</h2>
+        <p>Kartta bakla yiyemediğin ve yemekte bakla olup olmadığı yazıyor. Dilini seçebilirsin.</p>
+        <button className="solid" onClick={onCard}>
+          Garson kartını aç
+        </button>
+      </section>
+    )
+  }
   if (asian) {
     return (
       <section className="question">

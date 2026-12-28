@@ -30,7 +30,7 @@ export function whyOf({ item, brand, level, similar, term, quote }: Match): stri
 }
 
 /** Sonuç başlığının altındaki kısa açıklama: hangi kelime, hangi madde */
-export function headline(matches: Match[]): string | undefined {
+export function headline(matches: Match[], place = 'Etikette'): string | undefined {
   const [first, ...rest] = matches
   if (!first) return
   const { item, brand, found, similar, level } = first
@@ -40,10 +40,10 @@ export function headline(matches: Match[]): string | undefined {
       ? `Yazıda G6PD eksikliğinde kullanılmaması gerektiği yazıyor.${more}`
       : `Yazıda G6PD eksikliğiyle ilgili bir uyarı var.${more}`
   }
-  const name = brand && !similar ? brand.name : item.name
-  const seen = /^[\d ]+$/.test(found) ? `Barkod ${found}` : `Etikette “${short(found)}” yazıyor`
+  const name = brand && !similar ? brand.name : item.name.replace(/ \(.*\)$/, '')
+  const seen = /^[\d ]+$/.test(found) ? `Barkod ${found}` : `${place} “${short(found)}” yazıyor`
   const list = level === 'danger' ? 'yasaklı' : 'sorulacak'
-  const more = rest.length ? ` ${rest.length} madde daha var, hepsi aşağıda.` : ''
+  const more = rest.length ? ` ${rest.length} ${place === 'Etikette' ? 'madde' : 'yemek'} daha var, hepsi aşağıda.` : ''
   if (similar) return `${seen}. Bu, listedeki ${name} olabilir.${more}`
   const kind = item.category === 'ilaç' ? 'ilaç' : 'madde'
   const same = found.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr')

@@ -166,7 +166,7 @@ label:focus-within:has([type='file']) {
 }
 .tiles {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 12px;
 }
 .tile {
@@ -302,6 +302,10 @@ select {
 .pickers label {
   position: relative;
 }
+#garson-karti {
+  scroll-margin-top: calc(16px + env(safe-area-inset-top));
+}
+
 /* Sonuç */
 .banner {
   padding: calc(18px + env(safe-area-inset-top)) 0 24px;
@@ -362,6 +366,9 @@ select {
 }
 .wide {
   width: 100%;
+}
+.wide:has(+ .pickers) {
+  margin-bottom: 12px;
 }
 .result {
   display: grid;
@@ -740,7 +747,7 @@ nav [aria-current] {
     font-size: 21px;
   }
   .tiles {
-    grid-template-columns: 2fr 1fr 1fr;
+    grid-template-columns: 2.2fr 1fr 1fr 1fr;
   }
   .tile {
     min-height: 168px;

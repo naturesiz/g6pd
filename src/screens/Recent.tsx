@@ -55,15 +55,16 @@ function rowOf(entry: Entry, approved: string[]): Row {
 
 function checkRow(entry: CheckEntry, approved: string[]): Row {
   const report = reportOf(entry, approved)
+  const isMenu = report.product === 'menu'
   const { tone, label } = VERDICTS[report.verdict]
   const names = report.matches
     .filter((m) => m.level !== 'info' && !m.approved)
     .map((m) => (m.brand && !m.similar ? m.brand.name : m.item.name))
   return {
-    title: [...new Set(names)].slice(0, 2).join(', ') || (entry.photos.length ? 'Etiket fotoğrafı' : 'Yazılan içindekiler'),
-    detail: names.length ? 'Etiket' : '',
+    title: [...new Set(names)].slice(0, 2).join(', ') || (isMenu ? 'Menü' : entry.photos.length ? 'Etiket fotoğrafı' : 'Yazılan içindekiler'),
+    detail: names.length ? (isMenu ? 'Menü' : 'Etiket') : '',
     tone,
-    label,
+    label: isMenu && report.verdict === 'partial' ? 'Garsona sor' : label,
   }
 }
 

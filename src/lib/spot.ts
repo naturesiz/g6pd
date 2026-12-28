@@ -27,14 +27,14 @@ export interface Clip {
   url: string
 }
 
-const MAX_CLIPS = 6
+const MAX_CLIPS = 8
 const MAX_WIDTH = 640
 
 /** Riskli kelimeleri fotoğraftan keser. Fotoğrafın kendisi saklanmadığı için okuma biter bitmez yapılır. */
 export async function clipMatches(file: Blob, text: string, spots: Spot[]): Promise<Clip[]> {
   const places = new Map<number, { end: number; items: string[] }>()
   // Ürün türü sonradan değiştirilebilir; türe göre çıkan eşleşmelerin hepsi hazır olmalı.
-  for (const product of ['unknown', 'medicine', 'food'] as const) {
+  for (const product of ['unknown', 'medicine', 'food', 'menu'] as const) {
     for (const m of check(text, { readable: true, complete: false, product }).matches) {
       if (m.level === 'info') continue
       const place = places.get(m.start) ?? { end: m.end, items: [] }

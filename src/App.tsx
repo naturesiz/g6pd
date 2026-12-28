@@ -6,7 +6,7 @@ import { useIdle } from './lib/idle'
 import { warmUp } from './lib/ocr'
 import { useUpdate } from './lib/update'
 import { Beans } from './screens/Beans'
-import { Help } from './screens/Help'
+import { CARD_ID, Help } from './screens/Help'
 import { Scan, type ScanStatus } from './screens/Scan'
 import { SearchScreen } from './screens/SearchScreen'
 
@@ -35,6 +35,8 @@ interface Visit {
   tab: Tab
   check?: CheckEntry
   query?: string
+  /** Garson kartının açılacağı dil */
+  card?: string
 }
 
 export function App() {
@@ -44,7 +46,8 @@ export function App() {
   const { tab } = visit
   useEffect(warmUp, [])
   useEffect(() => {
-    window.scrollTo(0, 0)
+    if (visit.card) document.getElementById(CARD_ID)?.scrollIntoView()
+    else window.scrollTo(0, 0)
   }, [visit])
 
   const home = useCallback(() => setVisit((v) => ({ id: v.id + 1, tab: 'scan' })), [])
@@ -53,7 +56,7 @@ export function App() {
   function go(next: Tab) {
     // Okuma sürerken başka sekmeden dönülürse okuma ekranı korunur.
     if (next === 'scan' && !(tab !== 'scan' && status === 'busy')) home()
-    else setVisit((v) => ({ ...v, tab: next }))
+    else setVisit((v) => ({ ...v, tab: next, card: undefined }))
   }
 
   function startSearch() {
@@ -81,6 +84,9 @@ export function App() {
             onStatus={setStatus}
             onHome={home}
             onHelp={() => go('help')}
+            onCard={(script) =>
+              setVisit((v) => ({ ...v, tab: 'help', card: script === 'latin' ? 'tr' : script }))
+            }
             onSearch={startSearch}
             onOpen={open}
           />
@@ -89,7 +95,7 @@ export function App() {
           <SearchScreen key={visit.id} initial={visit.query} />
         </div>
         {tab === 'beans' && <Beans />}
-        {tab === 'help' && <Help />}
+        {tab === 'help' && <Help key={visit.card} lang={visit.card} />}
       </main>
       <div className="notices" role="status">
         {leaving && <div className="notice">Birazdan ana ekrana dönülecek. Kalmak için ekrana dokun.</div>}

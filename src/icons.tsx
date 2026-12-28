@@ -23,7 +23,7 @@ export const CameraIcon = () => (
 )
 export const HomeIcon = () => (
   <Icon>
-    <path d="m3.5 11.5 8.500-7.5 8.5 7.500" />
+    <path d="m3.5 11.5 8.5-7.5 8.5 7.5" />
     <path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9M10 20v-5h4v5" />
   </Icon>
 )
@@ -43,12 +43,12 @@ export const SearchIcon = () => (
 export const BeanIcon = () => (
   <Icon>
     <path d="M5 9c0-3.5 3-5.5 6-4.5 2 .7 2.5 2.3 4.5 2.8 3 .8 4.5 3 4 6-.6 3.7-4 6.2-8 5.700C7 18.4 5 13.5 5 9Z" />
-    <path d="M8 8.500c.2 1.5.8 2.7 1.8 3.5" />
+    <path d="M8 8.5c.2 1.5.8 2.7 1.8 3.5" />
   </Icon>
 )
 export const HelpIcon = () => (
   <Icon>
-    <path d="M12 20S4 15.5 4 9.500A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.500C20 15.5 12 20 12 20Z" />
+    <path d="M12 20S4 15.5 4 9.5A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.5C20 15.5 12 20 12 20Z" />
   </Icon>
 )
 /** Her sonucun rengi dışında kendi biçimi de vardır: sekizgen, üçgen, daire. */
@@ -61,13 +61,13 @@ export const StopIcon = () => (
 export const AskIcon = () => (
   <Icon>
     <path d="M12 3.5 22 20H2Z" />
-    <path d="M12 10v4.500m0 2.500v.1" />
+    <path d="M12 10v4.5m0 2.5v.1" />
   </Icon>
 )
 export const InfoIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="9" />
-    <path d="M12 11v5.500m0-9v.1" />
+    <path d="M12 11v5.5m0-9v.1" />
   </Icon>
 )
 export const CheckIcon = () => (
@@ -80,6 +80,11 @@ export const BlurIcon = () => (
   <Icon>
     <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
     <path d="M4 4l16 16" />
+  </Icon>
+)
+export const MenuIcon = () => (
+  <Icon>
+    <path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 3v18M17 3c-2.5 1.5-3 4-3 7 0 2 1 3 3 3Zm0 0v18" />
   </Icon>
 )
 export const TextIcon = () => (

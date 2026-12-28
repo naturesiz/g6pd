@@ -3,7 +3,7 @@ import { type Brand, type Item, type Level, type List, type Scope, type Term, is
 import { WARNING_ITEM, findWarning } from './warning'
 import { type Token, editDistance, plain, skeleton, tokenize } from './normalize'
 
-export type Product = 'food' | 'medicine' | 'unknown'
+export type Product = 'food' | 'medicine' | 'menu' | 'unknown'
 
 export interface Match {
   item: Item
@@ -131,10 +131,15 @@ const HEADING =
 export const hasHeading = (text: string) =>
   [HEADING, PER_DOSE, EXCIPIENTS].some((h) => h.test(plain(text).replace(/\s+/g, ' '))) || hasCjkHeading(text)
 
+/** Menüde fiyatlar alt alta durur; tek fiyat market etiketinde de olur. */
+const PRICE = /(₺|€|£|\$|¥|￥)\s?\d|\d\s?(₺|€|£|¥|TL\b|tl\b|円|元|원)/g
+const MENU_PRICES = 4
+
 export function detectProduct(text: string): Product {
   const flat = plain(text).replace(/\s+/g, ' ')
   if ([MEDICINE, PER_DOSE, EXCIPIENTS].some((m) => m.test(flat)) || isCjkMedicine(text)) return 'medicine'
-  return FOOD.test(flat) || isCjkFood(text) ? 'food' : 'unknown'
+  if (FOOD.test(flat) || isCjkFood(text)) return 'food'
+  return (text.match(PRICE)?.length ?? 0) >= MENU_PRICES ? 'menu' : 'unknown'
 }
 
 export function createChecker(list: List) {
@@ -225,7 +230,8 @@ export function createChecker(list: List) {
   function findMatches(text: string, product: Product, approved: ReadonlySet<string>): Match[] {
     const found: Match[] = []
     // Etiket türü bilinmiyorsa her satır geçerlidir ve en sıkısı kazanır.
-    const applies = (scope: Scope) => scope === 'all' || product === 'unknown' || scope === product
+    const kind = product === 'menu' ? 'food' : product
+    const applies = (scope: Scope) => scope === 'all' || kind === 'unknown' || scope === kind
 
     const addAt = (t: Term, start: number, end: number, similar: boolean) => {
       if (!applies(t.item.scope) || !applies(t.scope)) return
@@ -316,7 +322,9 @@ export function createChecker(list: List) {
         }
       }
     }
-    return tidy([...found, ...similar])
+    if (product !== 'menu') return tidy([...found, ...similar])
+    // Menüde her riskli yemek ayrı ayrı gösterilir; mercimek gibi yalnız bilgi olanlar kalabalık eder.
+    return tidy([...found, ...similar].filter((m) => m.level !== 'info'), (m) => dishAt(text, m.start))
   }
 
   return function check(text: string, options: CheckOptions): Report {
@@ -349,6 +357,8 @@ export function createChecker(list: List) {
     if (worst === 'danger') verdict = 'danger'
     else if (worst === 'ask') verdict = 'ask'
     else if (!options.readable) verdict = 'unread'
+    // Menüde içindekiler yazmaz; en iyi sonuç "garsona sor"dur.
+    else if (product === 'menu') verdict = 'partial'
     // İçindekiler başlığı yoksa ürünün yalnız ön yüzü çekilmiş olabilir.
     else if (!options.complete || !hasIngredientHeading) verdict = 'partial'
     // Listede hiç geçmeyen bir ilaç "sorun yok" sayılmaz.
@@ -360,10 +370,18 @@ export function createChecker(list: List) {
   }
 }
 
+/** Yemeğin menüdeki satırı, fiyatsız. Fotoğraf birkaç kez okunduğu için aynı satır yazıda tekrar eder. */
+function dishAt(text: string, at: number): string {
+  const start = text.lastIndexOf('\n', at - 1) + 1
+  const end = text.indexOf('\n', at)
+  const line = text.slice(start, end < 0 ? undefined : end)
+  return plain(line.replace(/\bTL\b/gi, '')).replace(/[^\p{L}]/gu, '')
+}
+
 const LEVEL_RANK = { danger: 0, ask: 1, info: 2 }
 
 /** Aynı maddeyi bir kez, en uzun ve en kesin eşleşmesiyle bırakır. */
-function tidy(found: Match[]): Match[] {
+function tidy(found: Match[], keyOf: (m: Match) => string | number = (m) => m.item.id): Match[] {
   const kept = found.filter(
     (m) =>
       !found.some(
@@ -377,13 +395,14 @@ function tidy(found: Match[]): Match[] {
           isStricterOrEqual(o.level, m.level),
       ),
   )
-  const byItem = new Map<string, Match>()
+  const byItem = new Map<string | number, Match>()
   for (const m of kept) {
-    const prev = byItem.get(m.item.id)
+    const prev = byItem.get(keyOf(m))
     // Onaysız eşleşme onaylının arkasında kaybolmaz.
     const better =
-      !prev || (prev.similar && !m.similar) || (prev.approved && !m.approved && !m.similar)
-    if (better) byItem.set(m.item.id, m)
+      !prev || (prev.similar && !m.similar) || (prev.approved && !m.approved && !m.similar) ||
+      (prev.item !== m.item && LEVEL_RANK[m.level] < LEVEL_RANK[prev.level])
+    if (better) byItem.set(keyOf(m), m)
   }
   return [...byItem.values()].sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.start - b.start)
 }

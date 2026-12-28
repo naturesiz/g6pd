@@ -29,10 +29,12 @@ const UPDATE_TEXT: Record<UpdateState, string> = {
 const readable = (version: string) =>
   version.replace(/^(\d{4})-(\d{2})-(\d{2})(\w*)$/, (_, y, m, d, rev) => `${d}.${m}.${y}${rev && ` (${rev})`}`)
 
-export function Help() {
+export const CARD_ID = 'garson-karti'
+
+export function Help({ lang = 'tr' }: { lang?: string }) {
   const update = useUpdate()
   const family = useFamily()
-  const [card, setCard] = useState(0)
+  const [card, setCard] = useState(() => Math.max(0, CARDS.findIndex((c) => c.lang.startsWith(lang))))
   const [name, setName] = useState(family.contactName)
   const [phone, setPhone] = useState(family.contactPhone)
   const [saved, setSaved] = useState(false)
@@ -64,7 +66,7 @@ export function Help() {
         </p>
       </section>
 
-      <section>
+      <section id={CARD_ID}>
         <h2>Garsona veya satıcıya göster</h2>
         <div className="chips" role="group" aria-label="Dil">
           {CARDS.map((c, i) => (
