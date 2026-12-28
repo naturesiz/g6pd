@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { AskIcon, CheckIcon, InfoIcon, StopIcon } from '../icons'
 import type { Match } from '../lib/check'
 import type { Brand, Item } from '../lib/list'
+import { whyOf } from '../lib/reason'
 import { saveFamily, useFamily } from '../lib/store'
 
 const LEVEL = {
@@ -16,12 +17,14 @@ const DANGER_MESSAGE = 'Kullanma, yeme veya sürme. Ailene ya da doktoruna haber
 interface Props {
   item: Item
   match?: Match
+  /** Eşleşen kelimenin fotoğraftaki yeri */
+  clip?: string
   /** Aramada eşleşen ad */
   term?: string
   brand?: Brand
 }
 
-export function ItemCard({ item, match, term, brand = match?.brand }: Props) {
+export function ItemCard({ item, match, clip, term, brand = match?.brand }: Props) {
   const { approved } = useFamily()
   const allowed = item.level === 'ask' && approved.includes(item.id)
   const isApproved = match ? match.approved : allowed && !brand?.mixed && brand?.level !== 'danger'
@@ -31,8 +34,59 @@ export function ItemCard({ item, match, term, brand = match?.brand }: Props) {
   const title = brand && !match?.similar ? brand.name : item.name
   const otherName = title !== item.name ? item.name : term && term !== item.name ? term : item.nameEn
 
+  // Uyarının nedeni kart açılmadan görünür; uzun açıklama istenince açılır.
+  const warns = !!match && !match.approved && match.level !== 'info'
+  const about = (
+    <>
+      {brand && (
+        <p>
+          <b>{brand.name}</b>
+          {brand.ingredients && `, içindeki etkin madde: ${brand.ingredients}`}.
+          {brand.leafletForbids && ' Kendi kullanma talimatı G6PD eksikliğinde kullanmayın diyor.'}
+          {/^https:/.test(brand.leafletUrl) && (
+            <>
+              {' '}
+              <a href={brand.leafletUrl} target="_blank" rel="noreferrer">
+                Kullanma talimatı
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      <p>{level === 'danger' ? DANGER_MESSAGE : item.message}</p>
+      {item.note && <p>{item.note}</p>}
+      {item.sourcesDisagree && <p>Kaynaklar bu madde için farklı şeyler söylüyor.</p>}
+      <details className="fine brands">
+        <summary>{item.names.length - 1} başka adı ve yazılışı</summary>
+        <p>{item.names.slice(1).join(', ')}</p>
+      </details>
+      {item.brands.length > 0 && (
+        <details className="fine brands">
+          <summary>Türkiye’deki {item.brands.length} marka</summary>
+          <p>{item.brands.map((b) => b.name).join(', ')}</p>
+        </details>
+      )}
+      {item.sources.length > 0 && (
+        <ul className="fine">
+          {item.sources.map((s) => (
+            <li key={s.url + s.source}>
+              {/^https?:/.test(s.url) ? (
+                <a href={s.url} target="_blank" rel="noreferrer">
+                  {s.source}
+                </a>
+              ) : (
+                s.source
+              )}
+              : {s.position}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+
   return (
-    <details className={`item ${level}`}>
+    <details className={`item ${level}`} open={warns}>
       <summary>
         <Icon />
         <span className="names">
@@ -43,54 +97,35 @@ export function ItemCard({ item, match, term, brand = match?.brand }: Props) {
       </summary>
       <div className="more">
         {match && (
-          <p>
-            Etikette okunan: <q>{match.found}</q>
-            {match.similar && '. Harfler tam tutmuyor, yazıyı üründen kontrol et.'}
-          </p>
-        )}
-        {brand && (
-          <p>
-            <b>{brand.name}</b>
-            {brand.ingredients && `, içindeki etkin madde: ${brand.ingredients}`}.
-            {brand.leafletForbids && ' Kendi kullanma talimatı G6PD eksikliğinde kullanmayın diyor.'}
-            {/^https:/.test(brand.leafletUrl) && (
-              <>
-                {' '}
-                <a href={brand.leafletUrl} target="_blank" rel="noreferrer">
-                  Kullanma talimatı
-                </a>
-              </>
+          <dl className="why">
+            <div>
+              <dt>Etikette okunan</dt>
+              <dd>
+                {clip && <img src={clip} alt="Kelimenin fotoğraftaki yeri" />}
+                <mark className={match.level}>{match.found}</mark>
+              </dd>
+            </div>
+            {title.toLocaleLowerCase('tr') !== match.found.toLocaleLowerCase('tr') && (
+              <div>
+                <dt>Listedeki karşılığı</dt>
+                <dd>{title}</dd>
+              </div>
             )}
-          </p>
+            {warns && (
+              <div>
+                <dt>Neden uyarı verdi?</dt>
+                <dd>{whyOf(match)}</dd>
+              </div>
+            )}
+          </dl>
         )}
-        <p>{level === 'danger' ? DANGER_MESSAGE : item.message}</p>
-        {item.note && <p>{item.note}</p>}
-        {item.sourcesDisagree && <p>Kaynaklar bu madde için farklı şeyler söylüyor.</p>}
-        <details className="fine brands">
-          <summary>{item.names.length - 1} başka adı ve yazılışı</summary>
-          <p>{item.names.slice(1).join(', ')}</p>
-        </details>
-        {item.brands.length > 0 && (
+        {warns ? (
           <details className="fine brands">
-            <summary>Türkiye’deki {item.brands.length} marka</summary>
-            <p>{item.brands.map((b) => b.name).join(', ')}</p>
+            <summary>Ayrıntı ve kaynaklar</summary>
+            {about}
           </details>
-        )}
-        {item.sources.length > 0 && (
-          <ul className="fine">
-            {item.sources.map((s) => (
-              <li key={s.url + s.source}>
-                {/^https?:/.test(s.url) ? (
-                  <a href={s.url} target="_blank" rel="noreferrer">
-                    {s.source}
-                  </a>
-                ) : (
-                  s.source
-                )}
-                : {s.position}
-              </li>
-            ))}
-          </ul>
+        ) : (
+          about
         )}
         {item.level === 'ask' && !brand?.mixed && <Approval item={item} isApproved={allowed} />}
       </div>

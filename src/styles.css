@@ -315,7 +315,7 @@ select {
   text-align: center;
 }
 .banner .mascot {
-  width: 148px;
+  width: 116px;
 }
 .banner h1 .icon {
   width: 1.05em;
@@ -449,6 +449,50 @@ mark.ask {
   display: grid;
   gap: 8px;
   margin-top: 8px;
+}
+
+.reason {
+  font-size: 20px !important;
+  font-weight: 650;
+  margin-bottom: 8px !important;
+  text-wrap: balance;
+}
+.rate {
+  display: grid;
+  gap: 4px;
+  max-width: 420px;
+  margin: 16px auto 0;
+  font-weight: 650;
+}
+.banner .rate progress {
+  grid-column: auto;
+  width: 100%;
+  margin: 0;
+  accent-color: currentColor;
+}
+.rate small {
+  font-size: 15px;
+  font-weight: 400;
+}
+.why {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.why dt {
+  color: var(--soft);
+  font-size: 15px;
+}
+.why dd {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.why img {
+  display: block;
+  width: 100%;
+  margin: 4px 0 8px;
+  border-radius: 12px;
 }
 
 /* Madde satırları */
@@ -722,6 +766,9 @@ nav [aria-current] {
   .banner progress {
     grid-column: 2;
   }
+  .rate {
+    margin-inline: 0;
+  }
   .banner .actions {
     justify-content: start;
   }
@@ -743,6 +790,12 @@ nav [aria-current] {
   .result .pickers {
     grid-template-columns: 1fr;
   }
+}
+.more .brands summary {
+  display: block;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .brands summary {
   min-height: 44px;

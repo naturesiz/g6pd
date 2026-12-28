@@ -7,6 +7,11 @@ Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dille
 
 > Bu uygulama tıbbi cihaz değildir. Liste henüz bir doktor tarafından gözden geçirilmedi.
 
+## Uyarının nedeni ve okunma oranı
+
+- Kırmızı ve sarı sonuçta okunan kelime, listedeki karşılığı, kısa neden ve kelimenin fotoğraftan kesilmiş resmi görünür (`src/lib/reason.ts`, `src/lib/spot.ts`).
+- "Net okunan yazı" yüzdesi, okuyucunun fark ettiği kelimelerin ne kadarını güvenle okuduğudur. Hiç fark etmediği yazıyı bilemez; sonucu bu oran değil, içindekiler bölümünün denetimi belirler.
+
 ## Ana ekran ve son kontroller
 
 - Ekrana dokunulmazsa uygulama ana ekrana döner: 2 dakika, "Tehlikeli" ve "Önce sor" sonuçlarında ve Yardım'da 5 dakika (`src/App.tsx`, `idleLimit`). Etiket okunurken beklemez, son 15 saniyede haber verir.

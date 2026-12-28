@@ -2,12 +2,13 @@ import { type Worker, createWorker, OEM, PSM } from 'tesseract.js'
 import { detectProduct } from './check'
 import { prepare } from './image'
 import { type Line, ingredientsAreClear, missedWords } from './quality'
+import type { Spot, View } from './spot'
 
 export interface Reading {
   text: string
   /** Güvenle okunan kelime sayısı */
   good: number
-  /** Üç ve daha çok harfli bütün kelimeler */
+  /** Fark edilen, üç ve daha çok harfli bütün kelimeler */
   total: number
   /** Fotoğrafın geneli okundu */
   readable: boolean
@@ -15,6 +16,11 @@ export interface Reading {
   clear: boolean
   /** Çok güvenle okunan uzun kelimeler */
   sure: string[]
+}
+
+/** Bir okuma ve kelimelerin fotoğraftaki yerleri */
+export interface Pass extends Reading {
+  spots: Spot[]
 }
 
 /** Etiketin yazı türü */
@@ -55,12 +61,15 @@ async function readOnce(
   side: number,
   turn: Turn,
   { even = true, layout = PSM.AUTO } = {},
-): Promise<Reading> {
+): Promise<Pass> {
   await worker.setParameters({ tessedit_pageseg_mode: layout })
   const canvas = await prepare(file, side, turn, even)
   const { data } = await worker.recognize(canvas, { rotateAuto: true }, { text: true, blocks: true })
   canvas.width = canvas.height = 0
 
+  const view: View = { side, turn, angle: data.rotateRadians ?? 0 }
+  const spots: Spot[] = []
+  let at = 0
   let good = 0
   let total = 0
   const lines: Line[] = []
@@ -73,6 +82,12 @@ async function readOnce(
         for (const word of line.words) {
           letters += word.text.length
           sum += word.text.length * word.confidence
+          const start = data.text.indexOf(word.text, at)
+          if (start >= 0) {
+            at = start + word.text.length
+            const { x0, y0, x1, y1 } = word.bbox
+            spots.push({ start, end: at, view, box: [x0, y0, x1, y1] })
+          }
           if ((word.text.match(/\p{L}/gu) ?? []).length < 3) continue
           total++
           if (word.confidence >= 70) good++
@@ -81,7 +96,7 @@ async function readOnce(
         lines.push({ text: line.text.trim(), confidence: letters ? sum / letters : 0 })
       }
   const readable = good >= 8 && good / total >= 0.6
-  return { text: data.text, good, total, readable, clear: readable && ingredientsAreClear(lines), sure }
+  return { text: data.text, good, total, readable, clear: readable && ingredientsAreClear(lines), sure, spots }
 }
 
 /**
@@ -89,7 +104,7 @@ async function readOnce(
  * Otomatik düzen eğik etikette satır başlarını, tek blok düzeni iri marka adını atlayabiliyor.
  * İkinci okuma ilkinde olmayan kelimeler bulursa yazının tamamı okunmuş sayılmaz.
  */
-export async function readPhoto(file: Blob, script: Script = 'latin'): Promise<Reading> {
+export async function readPhoto(file: Blob, script: Script = 'latin'): Promise<Pass> {
   if (script !== 'latin') {
     // İki okuyucu birden açık kalırsa eski iPhone'larda bellek yetmeyebilir.
     current?.then((w) => w.terminate()).catch(() => {})
@@ -99,17 +114,23 @@ export async function readPhoto(file: Blob, script: Script = 'latin'): Promise<R
   const worker = await getWorker()
   const { reading, turn } = await readBestTurn(worker, file)
   const block = await readOnce(worker, file, SIDE, turn, { layout: PSM.SINGLE_BLOCK })
-  const texts = [reading.text, block.text]
+  const passes = [reading, block]
   // İlaç kutusundaki iri marka adı ancak küçültülmüş fotoğrafta okunuyor.
-  if (reading.good < 40 || detectProduct(texts.join(' ')) === 'medicine') {
-    texts.push((await readOnce(worker, file, 800, turn, { even: false })).text)
+  if (reading.good < 40 || detectProduct(`${reading.text} ${block.text}`) === 'medicine') {
+    passes.push(await readOnce(worker, file, 800, turn, { even: false }))
   }
   const [main, other] = reading.good >= block.good ? [reading, block] : [block, reading]
-  return {
-    ...main,
-    clear: main.clear && missedWords(other.sure, main.text) < 3,
-    text: texts.join('\n\n'),
+  const missed = missedWords(other.sure, main.text)
+  let text = ''
+  const spots: Spot[] = []
+  for (const pass of passes) {
+    if (text) text += '\n\n'
+    const shift = text.length
+    for (const s of pass.spots) spots.push({ ...s, start: s.start + shift, end: s.end + shift })
+    text += pass.text
   }
+  // Atlanan kelimeler de okunamayanlardan sayılır.
+  return { ...main, total: main.total + missed, clear: main.clear && missed < 3, text, spots }
 }
 
 const SIDE = 2400
@@ -117,7 +138,7 @@ const SIDE = 2400
 export type Turn = 0 | 90 | 180 | 270
 
 /** Fotoğraf okunmuyorsa yan ve ters çevirerek yeniden dener. */
-async function readBestTurn(worker: Worker, file: Blob): Promise<{ reading: Reading; turn: Turn }> {
+async function readBestTurn(worker: Worker, file: Blob): Promise<{ reading: Pass; turn: Turn }> {
   const upright = await readOnce(worker, file, SIDE, 0)
   // Çok kelime okunduysa yön doğrudur; çevirmek bir şey kazandırmaz.
   if (upright.readable || upright.good >= 30) return { reading: upright, turn: 0 }

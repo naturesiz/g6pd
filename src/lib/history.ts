@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import type { Product } from './check'
 import type { Reading, Script } from './ocr'
+import type { Clip } from './spot'
 
 /** Son kontroller yalnız bu cihazda saklanır. Sonuç değil okunan yazı tutulur; liste güncellenince sonuç da güncellenir. */
 export interface CheckEntry {
   kind: 'check'
   id: string
   at: number
-  photos: { thumb: string; reading?: Reading }[]
+  photos: { thumb: string; reading?: Reading; clips?: Clip[] }[]
   typed: string
   complete: boolean
   product?: Product

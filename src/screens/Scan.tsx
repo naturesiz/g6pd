@@ -5,7 +5,9 @@ import type { Match, Product, Report, Verdict } from '../lib/check'
 import { type CheckEntry, type Entry, remember } from '../lib/history'
 import { thumbnail } from '../lib/image'
 import { type Reading, type Script, prepareScript, readPhoto } from '../lib/ocr'
-import { isAsianPhoto, reportOf, textOf } from '../lib/report'
+import { headline } from '../lib/reason'
+import { clipOf, isAsianPhoto, readRate, reportOf, textOf } from '../lib/report'
+import { type Clip, clipMatches } from '../lib/spot'
 import { useFamily } from '../lib/store'
 import { type Mood, Mascot } from '../Mascot'
 import { ItemCard } from './ItemCard'
@@ -17,6 +19,7 @@ interface Photo {
   /** Son kontrollerden açılan fotoğrafın kendisi saklanmadığı için yoktur */
   file?: File
   thumb?: string
+  clips?: Clip[]
   reading?: Reading
   failed?: boolean
 }
@@ -74,7 +77,11 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
     queue = queue.then(async () => {
       const thumb = await thumbnail(file).catch(() => '')
       const result = await readPhoto(file, as).then(
-        (reading) => ({ reading, thumb }),
+        async ({ spots, ...reading }) => ({
+          reading,
+          thumb,
+          clips: await clipMatches(file, reading.text, spots).catch(() => []),
+        }),
         () => ({ failed: true, thumb }),
       )
       // Bu arada dil değiştiyse sonuç eskidir, sıradaki okuma beklenir.
@@ -123,7 +130,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
       kind: 'check',
       id: entryId,
       at: Date.now(),
-      photos: photos.map(({ thumb = '', reading }) => ({ thumb, reading })),
+      photos: photos.map(({ thumb = '', reading, clips }) => ({ thumb, reading, clips })),
       typed,
       complete,
       product,
@@ -228,7 +235,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
     <>
       <div aria-live="polite">
         {showReport ? (
-          <Banner report={report} onHelp={onHelp} />
+          <Banner report={report} rate={photos.length ? readRate(photos) : undefined} onHelp={onHelp} />
         ) : (
           <section className="banner reading">
             <div className="wrap">
@@ -252,7 +259,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
             <section>
               <h2>Etikette bulunanlar</h2>
               {report.matches.map((m) => (
-                <ItemCard key={m.item.id} item={m.item} match={m} />
+                <ItemCard key={m.item.id} item={m.item} match={m} clip={clipOf(m, photos)} />
               ))}
             </section>
           )}
@@ -288,7 +295,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onSearch, onOpen }: Prop
                       : !p.reading
                         ? 'Okunuyor'
                         : p.reading.clear || (script !== 'latin' && p.reading.readable)
-                          ? `${p.reading.good} kelime okundu`
+                          ? `Net okunan: %${readRate([p])}`
                           : p.reading.readable
                             ? 'İçindekilerin bir kısmı net değil, sil ve daha yakından çek'
                             : 'İyi okunamadı, sil ve yeniden çek'}
@@ -337,13 +344,13 @@ const BANNERS: Record<Verdict, { icon: () => JSX.Element; mood: Mood; title: str
     icon: StopIcon,
     mood: 'stop',
     title: 'Tehlikeli, kullanma',
-    text: 'Bu üründe G6PD eksikliğinde kaçınılacak bir madde bulundu. Yeme, içme, sürme.',
+    text: 'Yeme, içme, sürme.',
   },
   ask: {
     icon: AskIcon,
     mood: 'ask',
     title: 'Dur, önce ailene sor',
-    text: 'Bu üründe sorulması gereken bir madde bulundu. Cevap almadan kullanma.',
+    text: 'Cevap almadan kullanma.',
   },
   unread: {
     icon: BlurIcon,
@@ -365,11 +372,19 @@ const BANNERS: Record<Verdict, { icon: () => JSX.Element; mood: Mood; title: str
   },
 }
 
-function Banner({ report, onHelp }: { report: Report; onHelp: () => void }) {
+interface BannerProps {
+  report: Report
+  /** Fotoğraf varsa, fark edilen yazının net okunan yüzdesi */
+  rate?: number
+  onHelp: () => void
+}
+
+function Banner({ report, rate, onHelp }: BannerProps) {
   const { contactName, contactPhone } = useFamily()
   const { icon: Icon, mood, title, text } = BANNERS[report.verdict]
   const unknownMedicine =
     report.verdict === 'ask' && !report.matches.some((m) => m.level === 'ask' && !m.approved)
+  const reason = headline(report.matches.filter((m) => m.level === report.verdict && !m.approved))
   const urgent = report.verdict === 'danger' || report.verdict === 'ask'
 
   return (
@@ -381,11 +396,19 @@ function Banner({ report, onHelp }: { report: Report; onHelp: () => void }) {
             <Icon />
             {title}
           </h1>
+          {reason && <p className="reason">{reason}</p>}
           <p>
             {unknownMedicine
               ? 'Bu ilaç ya da takviyenin etkin maddesi listede yok. Listede olmaması güvenli olduğunu göstermez.'
               : text}
           </p>
+          {rate !== undefined && (
+            <div className="rate">
+              <span id="rate">Fotoğrafta net okunan yazı: %{rate}</span>
+              <progress aria-labelledby="rate" max={100} value={rate} />
+              <small>Hiç fark edilmeyen yazı bu orana girmez.</small>
+            </div>
+          )}
           {urgent && (
             <p className="actions">
               {contactPhone && (
