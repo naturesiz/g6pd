@@ -56,10 +56,12 @@ export function ItemCard({ item, match, clip, term, brand = match?.brand }: Prop
       <p>{level === 'danger' ? DANGER_MESSAGE : item.message}</p>
       {item.note && <p>{item.note}</p>}
       {item.sourcesDisagree && <p>Kaynaklar bu madde için farklı şeyler söylüyor.</p>}
-      <details className="fine brands">
-        <summary>{item.names.length - 1} başka adı ve yazılışı</summary>
-        <p>{item.names.slice(1).join(', ')}</p>
-      </details>
+      {item.names.length > 1 && (
+        <details className="fine brands">
+          <summary>{item.names.length - 1} başka adı ve yazılışı</summary>
+          <p>{item.names.slice(1).join(', ')}</p>
+        </details>
+      )}
       {item.brands.length > 0 && (
         <details className="fine brands">
           <summary>Türkiye’deki {item.brands.length} marka</summary>
@@ -102,10 +104,10 @@ export function ItemCard({ item, match, clip, term, brand = match?.brand }: Prop
               <dt>Etikette okunan</dt>
               <dd>
                 {clip && <img src={clip} alt="Kelimenin fotoğraftaki yeri" />}
-                <mark className={match.level}>{match.found}</mark>
+                {match.quote ? <q>{match.quote}</q> : <mark className={match.level}>{match.found}</mark>}
               </dd>
             </div>
-            {title.toLocaleLowerCase('tr') !== match.found.toLocaleLowerCase('tr') && (
+            {!match.quote && title.toLocaleLowerCase('tr') !== match.found.toLocaleLowerCase('tr') && (
               <div>
                 <dt>Listedeki karşılığı</dt>
                 <dd>{title}</dd>
@@ -119,7 +121,7 @@ export function ItemCard({ item, match, clip, term, brand = match?.brand }: Prop
             )}
           </dl>
         )}
-        {warns ? (
+        {match?.quote ? null : warns ? (
           <details className="fine brands">
             <summary>Ayrıntı ve kaynaklar</summary>
             {about}

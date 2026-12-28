@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import extra from '../data/ek_terimler.json'
 import raw from '../data/g6pd_liste.json'
-import { type CheckOptions, createChecker } from '../src/lib/check'
+import { type CheckOptions, createChecker, detectProduct, hasHeading } from '../src/lib/check'
 import { plain } from '../src/lib/normalize'
 import { buildList, search } from '../src/lib/list'
 
@@ -157,5 +157,23 @@ describe('arama', () => {
     expect(found('furantoin')).toMatch(/Nitrofurantoin/)
     expect(found('ASA')).toMatch(/^Acetylsalicylic/)
     expect(found('蚕豆')).toMatch(/Fava/)
+  })
+})
+
+describe('ilaç kutusu başlıkları', () => {
+  it('etkin madde ve yardımcı madde bölümlerini tanır', () => {
+    for (const text of [
+      'Her tablet 500 mg içerir', 'Her bir film kaplı tablet; 20 mg', 'Her 5 ml içerir', 'Her 5 ml süspansiyon',
+      'Her ölçek (5 ml) 250 mg', 'Yardımcı maddeler: laktoz', 'Each tablet contains', 'Each film-coated tablet contains',
+      'Each 5 ml contains', 'Excipients: lactose', 'Inactive ingredients: starch', 'Chaque comprimé contient', 'Cada comprimido contiene',
+    ]) {
+      expect(hasHeading(text), text).toBe(true)
+      expect(detectProduct(text), text).toBe('medicine')
+    }
+  })
+
+  it('gıdadaki benzer yazıları ilaç sanmaz', () => {
+    for (const text of ['Her porsiyon 25 g içerir', 'İçindekiler: su. İşlem yardımcı maddesi: enzim', 'Each serving contains 20 g sugar', 'Her 100 ml içerir: enerji', 'Each 100 g contains', 'Her gün taze'])
+      expect(detectProduct(text), text).not.toBe('medicine')
   })
 })

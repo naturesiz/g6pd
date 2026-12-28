@@ -447,6 +447,17 @@ function Completeness({
       </section>
     )
   }
+  if (!report.hasIngredientHeading && report.product === 'medicine') {
+    return (
+      <section className="question">
+        <h2>Etken madde yazısı bulunamadı</h2>
+        <p>
+          Kutunun “Etkin madde”, “Bileşimi” veya “Her tablet içerir” yazan yüzünü çek. Kutuda yoksa
+          prospektüsün ilk sayfasını çek.
+        </p>
+      </section>
+    )
+  }
   if (!report.hasIngredientHeading) {
     return (
       <section className="question">

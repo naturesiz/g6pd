@@ -5,8 +5,13 @@ const isFava = (name: string) => /bakla(?!va|giller)|\bfava\b|\bful\b|taamiya|do
 const short = (text: string) => (text.length > 40 ? `${text.slice(0, 38)}…` : text)
 
 /** Uyarının tek cümlelik nedeni */
-export function whyOf({ item, brand, level, similar, term }: Match): string {
+export function whyOf({ item, brand, level, similar, term, quote }: Match): string {
   const { name } = item
+  if (quote !== undefined) {
+    return level === 'danger'
+      ? 'Ürünün kendi yazısı, G6PD eksikliğinde kullanılmaması gerektiğini söylüyor.'
+      : 'Ürünün kendi yazısı G6PD eksikliğinden söz ediyor. Doktora veya eczacıya bu cümleyi göster.'
+  }
   if (similar) {
     return `Bu yazı listedeki “${term}” adına benziyor ama harfler tam tutmuyor. Paketten kontrol et.`
   }
@@ -29,6 +34,12 @@ export function headline(matches: Match[]): string | undefined {
   const [first, ...rest] = matches
   if (!first) return
   const { item, brand, found, similar, level } = first
+  if (first.quote !== undefined) {
+    const more = rest.length ? ` ${rest.length} madde daha var, hepsi aşağıda.` : ''
+    return level === 'danger'
+      ? `Yazıda G6PD eksikliğinde kullanılmaması gerektiği yazıyor.${more}`
+      : `Yazıda G6PD eksikliğiyle ilgili bir uyarı var.${more}`
+  }
   const name = brand && !similar ? brand.name : item.name
   const seen = /^[\d ]+$/.test(found) ? `Barkod ${found}` : `Etikette “${short(found)}” yazıyor`
   const list = level === 'danger' ? 'yasaklı' : 'sorulacak'

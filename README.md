@@ -12,6 +12,10 @@ Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dille
 - Kırmızı ve sarı sonuçta okunan kelime, listedeki karşılığı, kısa neden ve kelimenin fotoğraftan kesilmiş resmi görünür (`src/lib/reason.ts`, `src/lib/spot.ts`).
 - "Net okunan yazı" yüzdesi, okuyucunun fark ettiği kelimelerin ne kadarını güvenle okuduğudur. Hiç fark etmediği yazıyı bilemez; sonucu bu oran değil, içindekiler bölümünün denetimi belirler.
 
+## Prospektüs
+
+`src/lib/warning.ts`, G6PD eksikliği veya favizm geçen cümleyi bulur. Cümle "kullanmayın" diyorsa ya da "aşağıdaki durumlarda KULLANMAYINIZ" başlığının altındaysa sonuç kırmızı, yalnız söz ediyorsa sarıdır. "Hemolitik anemi" aranmaz; ilgisiz ilaçların yan etkilerinde de geçer.
+
 ## Ana ekran ve son kontroller
 
 - Ekrana dokunulmazsa uygulama ana ekrana döner: 2 dakika, "Tehlikeli" ve "Önce sor" sonuçlarında ve Yardım'da 5 dakika (`src/App.tsx`, `idleLimit`). Etiket okunurken beklemez, son 15 saniyede haber verir.

@@ -1,5 +1,6 @@
 import { CJK, foldCjk, hasCjkHeading, isCjkFood, isCjkMedicine } from './cjk'
 import { type Brand, type Item, type Level, type List, type Scope, type Term, isStricterOrEqual, stricter } from './list'
+import { WARNING_ITEM, findWarning } from './warning'
 import { type Token, editDistance, plain, skeleton, tokenize } from './normalize'
 
 export type Product = 'food' | 'medicine' | 'unknown'
@@ -16,6 +17,8 @@ export interface Match {
   /** Harfler birebir tutmuyor, yalnız benziyor */
   similar: boolean
   brand?: Brand
+  /** Eşleşmenin geçtiği cümle; yalnız G6PD uyarısında */
+  quote?: string
   /** Aile bu maddeyi bu cihazda onaylamış */
   approved: boolean
 }
@@ -76,8 +79,12 @@ const EXTRA_EXCEPTIONS = [
   'fava de tonka', 'fave di tonka', 'haba de tonka', 'habas de tonka', 'fèves de soya', 'fève de soya',
 ].map((e) => tokenize(e).map((t) => t.key))
 
-/** Tatlandırıcı asesülfam K; adının içinde sülfanilamid (磺胺) geçer ama ilgisi yoktur. */
-const EXTRA_CJK_EXCEPTIONS = ['乙酰磺胺酸', '乙醯磺胺酸']
+/** Tatlandırıcı asesülfam K'nin adında sülfanilamid (磺胺) geçer ama ilgisi yoktur. */
+const EXTRA_CJK_EXCEPTIONS = [
+  '乙酰磺胺酸', '乙醯磺胺酸',
+  // G6PD eksikliğinin Çince adı bakla değildir; findWarning yakalar.
+  '蚕豆病', '蚕豆症', '蠶豆病', '蠶豆症',
+]
 
 /** Harf benzerliği yalnız kaçınılacak maddelerde ve ilaçlarda aranır; K3, RN gibi kısa parçalı adlarda aranmaz. */
 const allowsSimilar = (t: Term) =>
@@ -96,6 +103,20 @@ const SUFFIXES = new Set(
   ].map(skeleton),
 )
 
+/** "Her film kaplı tablet ... içerir", "Each 5 ml contains": etkin maddenin kutudaki en sık yazılışı */
+const PER_DOSE = new RegExp(
+  [
+    // 100 ml ve gram gıdaların besin değeri tablosunda da geçer; ilaçta ölçek 1-99 ml'dir.
+    String.raw`\bher (bir )?(\d{1,2} ?ml|(\d+ ?(ml|mg|g) ?)?(\w+ ){0,3}?(tablet|kapsul|draje|pastil|olce[kg]|sase|ampul|flakon|fitil|doz)\w*)\b`,
+    String.raw`\beach (\d{1,2} ?ml|(\w+[ -]){0,3}?(tablet|capsule|caplet|ampoule|vial|dose|spoonful|teaspoon))\b[^.]{0,20}contain`,
+    String.raw`\bchaque (\w+ ){0,2}?(comprime|gelule|dose)[^.]{0,20}contient`,
+    String.raw`\bcada (\w+ ){0,2}?(comprimido|capsula|dosis)[^.]{0,20}contiene`,
+  ].join('|'),
+)
+
+const EXCIPIENTS =
+  /\b((?<!islem )yardimci madde\w*|excipient\w*|excipiente\w*|eccipient\w*|inactive ingredient\w*|sonstige bestandteile|hilfsstoffe)\b/
+
 const MEDICINE =
   /\b(tablet\w*|kapsul\w*|capsul\w*|kapsel\w*|gelule\w*|comprim\w*|suruptan|oksuruk\w*|syrup for|etkin madde\w*|etken madde\w*|active (ingredient|substance)\w*|principes? acti\w*|principio attivo|substances? active\w*|wirkstoff\w*|prospektus\w*|kullanma talimati|film kapli|suppositor\w*|fitil|merhem|ointment|pommade|pomada|antibioti\w*|antibiyoti\w*|takviye edici|(food|dietary) supplement\w*|supplement facts|complements? alimentaires?|complementos? alimenticios?|nahrungserganzung\w*|integratore|suplemento\w*|enjeksiyon\w*|enjektabl\w*|injection|injectable|inyectable|infuzyon\w*|intraven\w*|flakon|posology|posologi\w*|[1-9]\d{2,3} ?mg)\b/
 
@@ -106,11 +127,11 @@ const HEADING =
   /\b(icindekiler|icerik|icerigi|bilesenler\w*|bilesim\w*|ingredient\w*|ingredi?ente\w*|composition|composicion|composizione|compositio|contents|contains|zutaten|zusammensetzung|sklad\w*|osszetevok|innehall|ingredienser|ingredienten|etkin madde\w*|etken madde\w*|active substance\w*|substances? active\w*|principes? acti\w*)\b/
 
 export const hasHeading = (text: string) =>
-  HEADING.test(plain(text).replace(/\s+/g, ' ')) || hasCjkHeading(text)
+  [HEADING, PER_DOSE, EXCIPIENTS].some((h) => h.test(plain(text).replace(/\s+/g, ' '))) || hasCjkHeading(text)
 
 export function detectProduct(text: string): Product {
   const flat = plain(text).replace(/\s+/g, ' ')
-  if (MEDICINE.test(flat) || isCjkMedicine(text)) return 'medicine'
+  if ([MEDICINE, PER_DOSE, EXCIPIENTS].some((m) => m.test(flat)) || isCjkMedicine(text)) return 'medicine'
   return FOOD.test(flat) || isCjkFood(text) ? 'food' : 'unknown'
 }
 
@@ -299,6 +320,23 @@ export function createChecker(list: List) {
   return function check(text: string, options: CheckOptions): Report {
     const product = options.product ?? (findBarcodes(text).length ? 'medicine' : detectProduct(text))
     const matches = findMatches(text, product, options.approved ?? new Set())
+    const warning = findWarning(text)
+    if (warning) {
+      const { level, start, end, sentence } = warning
+      matches.push({
+        item: WARNING_ITEM,
+        term: WARNING_ITEM.name,
+        found: text.slice(start, end).replace(/\s+/g, ' '),
+        start,
+        end,
+        level,
+        similar: false,
+        quote: sentence,
+        approved: false,
+      })
+      // Ürünün kendi uyarısı, listeden bulunanlardan önce gösterilir.
+      matches.sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || Number(!!b.quote) - Number(!!a.quote))
+    }
 
     const hasIngredientHeading = hasHeading(text)
 
@@ -318,6 +356,8 @@ export function createChecker(list: List) {
     return { verdict, matches, product, hasIngredientHeading }
   }
 }
+
+const LEVEL_RANK = { danger: 0, ask: 1, info: 2 }
 
 /** Aynı maddeyi bir kez, en uzun ve en kesin eşleşmesiyle bırakır. */
 function tidy(found: Match[]): Match[] {
@@ -342,6 +382,5 @@ function tidy(found: Match[]): Match[] {
       !prev || (prev.similar && !m.similar) || (prev.approved && !m.approved && !m.similar)
     if (better) byItem.set(m.item.id, m)
   }
-  const rank = { danger: 0, ask: 1, info: 2 }
-  return [...byItem.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.start - b.start)
+  return [...byItem.values()].sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.start - b.start)
 }
