@@ -30,7 +30,8 @@ export const WARNING_ITEM: Item = {
 const NAMES = new RegExp(
   [
     String.raw`(?<![a-z0-9])[g6][ -]?6[ -]?p[ -]?[do0](h)?(?![a-ce-z0-9])`,
-    String.raw`(glu[ck]o[sz][a-z]*|dextrose)[\s-]*[6gb][\s-]*(ph?|f)os(ph?|f)[a-z]*[\s-]*d[a-z]{0,3}[iy]?h?[iy]?drog[a-z]*`,
+// Talimatlarda "glikoz 6 fosfat dehidrojenaz", "glukoz"6"fosfat" gibi çok farklı yazılıyor.
+    String.raw`(gl[iuy][ck]o[szc][a-z]*|dextrose)[^a-z0-9]{0,4}[6gb][^a-z0-9]{0,4}(ph?|f)os(ph?|f)[a-z]*([^a-z0-9]{0,4}d[a-z]{0,4}h?[iy]?dro[gj][a-z]*)?`,
     String.raw`\bfa[vw]i[sz]m[a-z]*`,
     '蚕豆病|蚕豆症|蠶豆症|蠶豆病|そら豆中毒|ソラマメ中毒|잠두중독',
     String.raw`(葡萄糖|グルコース|ク.?ルコース|포도당)[\s-]*6[\s-]*(磷酸|リン酸|인산)`,
@@ -40,7 +41,7 @@ const NAMES = new RegExp(
 
 const FORBIDS = new RegExp(
   [
-    String.raw`kullanmayin|kullanilmamal|kullanilmaz|kullanmamal|kontrendike|kontraendike|almayin|verilmemel|uygulanmamal`,
+    String.raw`kullanmayin|kullanilmamal|kullanilmaz|kullanmamal|kontrendike|kontraendike|almayin|kacinmali|kacinilmali|kacininiz|verilmemel|uygulanmamal`,
     String.raw`contra-?\s?indi[ck]|kontraindi[kz]|do not (use|take|give)|must not|should not|not be (used|given|taken)|avoid`,
     String.raw`ne (pas|jamais|doit pas|doivent pas)|n.?utilisez (pas|jamais)|ne prenez (pas|jamais)|no (use|tome|debe|deben|utilice|administrar)`,
     String.raw`non (usi|prenda|deve|devono|usare|prendere)|nicht (an|ein|ver)\w*|darf nicht|durfen nicht`,
@@ -48,15 +49,18 @@ const FORBIDS = new RegExp(
   ].join('|'),
 )
 
+/** "Doktorunuza söyleyiniz" diyen cümle, yasaklar başlığının altında kalsa da yasak değildir. */
+const ASKS = /dokto\w* (soyle|danis|bilgi|bildir)|doktorunuzu|(tell|ask|talk to|consult) your|(parlez|demandez|consulte|informe)/
+
 /** Kullanma talimatlarının bölüm başlıkları; maddeler başlığın altında tek tek yazılır. */
 const SECTIONS =
   /(durum\w*|halle\w*)\s+(kullanmayiniz|dikkatli\s+kullaniniz)|(do not|don.t) (use|take)\b[^.]{0,40}\bif\b|warnings and precautions|contraindications/g
 
 // Okuyucu madde imini yıldız, tire ya da tek harf olarak yazabiliyor.
-const BREAK = String.raw`[.!?;](?=\s|$)|[。•●▪]|\n\s*\n|\n\s*[*+«°eo–-](?=\s)`
+const BREAK = String.raw`[.!?;](?=\s|$)|[。•●▪\uf000-\uf0ff]|\n\s*\n|\n\s*[*+«°eo–-](?=\s)`
 
 const MAX_SENTENCE = 260
-const SECTION_REACH = 1800
+const SECTION_REACH = 3000
 
 /** Sade yazı ile asıl metin arasında yer eşlemesi */
 function flatten(text: string) {
@@ -90,13 +94,15 @@ export function findWarning(text: string): Warning | undefined {
 
     const sections = [...flat.slice(Math.max(0, from - SECTION_REACH), from).matchAll(SECTIONS)]
     const section = sections.at(-1)?.[0] ?? ''
+    const sentence = flat.slice(start, end)
     const forbids =
-      FORBIDS.test(flat.slice(start, end)) || /kullanmayiniz|(do not|don.t)|contraindications/.test(section)
+      FORBIDS.test(sentence) ||
+      (/kullanmayiniz|(do not|don.t)|contraindications/.test(section) && !ASKS.test(sentence))
     const warning: Warning = {
       level: forbids ? 'danger' : 'ask',
       start: at[from]!,
       end: at[to]!,
-      sentence: text.slice(at[start]!, at[end]!).replace(/\s+/g, ' ').replace(/^[\s*•-]+|[\s,]+$/g, ''),
+      sentence: text.slice(at[start]!, at[end]!).replace(/\s+/g, ' ').replace(/^[\s*•\uf000-\uf0ff-]+|[\s,]+$/g, ''),
     }
     if (forbids) return warning
     first ??= warning

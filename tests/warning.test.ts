@@ -33,7 +33,7 @@ describe('G6PD uyarısı', () => {
     for (const text of [
       'G6PD eksikliği olanlarda dikkatli kullanılmalıdır.',
       'Haemolysis in G-6-PD deficient patients was reported.',
-      'GLUKOZ 6 FOSFAT DEHİDROGENAZ eksikliği',
+      'GLUKOZ 6 FOSFAT DEHİDROGENAZ eksikliği', 'glikoz-6-fosfat dehidrojenaz eksikliği', 'Glukoz"6"fosfat eksikliği', 'glukoz–6–fosfat de hidrogenaz',
       'glukoz-6-\nfosfat dehidrogenaz yetmezliği',
       '66PD eksikliği', 'G6PO eksikliği', 'Favizm hastaları',
     ]) expect(level(text), text).toBe('ask')
