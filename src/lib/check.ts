@@ -375,7 +375,8 @@ function dishAt(text: string, at: number): string {
   const start = text.lastIndexOf('\n', at - 1) + 1
   const end = text.indexOf('\n', at)
   const line = text.slice(start, end < 0 ? undefined : end)
-  return plain(line.replace(/\bTL\b/gi, '')).replace(/[^\p{L}]/gu, '')
+  const name = line.slice(0, Math.max(at - start + 3, line.search(/\d|\.{2}|…|\s{2}|$/)))
+  return plain(name).replace(/[^\p{L}]/gu, '')
 }
 
 const LEVEL_RANK = { danger: 0, ask: 1, info: 2 }
