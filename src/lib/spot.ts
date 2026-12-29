@@ -16,6 +16,8 @@ export interface Spot {
   view: View
   /** Sol, üst, sağ, alt */
   box: [number, number, number, number]
+  /** Okunma güveni, 0-1; her okuyucu vermez */
+  mean?: number
 }
 
 /** Uyarıya yol açan kelimenin fotoğraftan kesilmiş, işaretli resmi */

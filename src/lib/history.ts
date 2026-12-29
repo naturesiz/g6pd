@@ -13,6 +13,8 @@ export interface CheckEntry {
   complete: boolean
   product?: Product
   script: Script
+  /** Seçilen ilacın barkodu */
+  drug?: string
 }
 
 export interface SearchEntry {

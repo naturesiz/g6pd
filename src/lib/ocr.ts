@@ -2,7 +2,10 @@ import { type Worker, createWorker, OEM, PSM } from 'tesseract.js'
 import { readBarcodeLines } from './barcode'
 import { detectProduct } from './check'
 import { check } from './data'
+import type { SizedWord } from './drugs'
+import { currentDrugs, loadDrugs } from './drug-data'
 import { prepare } from './image'
+import { preparePaddle, readAsianPhoto, readBestTurn, readLatin } from './paddle'
 import { type Line, ingredientsAreClear, missedWords } from './quality'
 import type { Spot, View } from './spot'
 
@@ -18,6 +21,8 @@ export interface Reading {
   clear: boolean
   /** Çok güvenle okunan uzun kelimeler */
   sure: string[]
+  /** Fotoğraftaki iri yazılar; ilacın adı bunların arasındadır */
+  words?: SizedWord[]
 }
 
 /** Bir okuma ve kelimelerin fotoğraftaki yerleri */
@@ -47,15 +52,12 @@ function getWorker(): Promise<Worker> {
   return current
 }
 
-/** Asya yazılarının okuyucusu büyüktür; yalnız seçilince indirilir. */
-const asianModel = (script: Script) => (script === 'ko' ? 'ko' : 'cjk')
-export async function prepareScript(script: Script): Promise<void> {
-  if (script === 'latin') return void (await getWorker())
-  await (await import('./asian')).prepareAsian(asianModel(script))
-}
+/** Asya yazılarının okuyucusu yalnız seçilince indirilir. */
+const modelOf = (script: Script) => (script === 'latin' || script === 'ko' ? script : 'cjk')
+export const prepareScript = (script: Script) => preparePaddle(modelOf(script))
 
 /** Uygulama açılınca arkada hazırlar; ilk fotoğraf beklemez. */
-export const warmUp = () => void getWorker().catch(() => {})
+export const warmUp = () => void prepareScript('latin').catch(() => {})
 
 async function readOnce(
   worker: Worker,
@@ -110,25 +112,96 @@ export function inOrder<T>(task: () => Promise<T>): Promise<T> {
   return result
 }
 
+/** İri yazı küçültülmüş fotoğrafta hızlı okunur, küçük yazı için ayrıntı gerekir. */
+const QUICK_SIDE = 960
+const FULL_SIDE = 2000
+
 /** Kamera açıkken bir kareyi tek seferde okur. Tek okuma yanılabildiği için hiçbir zaman "tamamı net" sayılmaz. */
 export async function readLive(file: Blob): Promise<Pass> {
-  return { ...(await readOnce(await getWorker(), file, 1600, 0)), clear: false }
+  return { ...(await readLatin(file, QUICK_SIDE, 0)), clear: false }
 }
 
-const isDanger = (text: string) => check(text, { readable: false, complete: false }).verdict === 'danger'
+const checkText = (text: string) => check(text, { readable: false, complete: false })
+const isDanger = (text: string) => checkText(text).verdict === 'danger'
+
+interface PhotoOptions {
+  /** Otomatik taramada kamera açıkken o karede okunan yazı */
+  live?: Pass
+  /** Ayrıntılı okuma sürerken ilk okumayı bildirir; kutudaki ad çoğu zaman bununla bulunur. */
+  onEarly?: (pass: Pass) => void
+}
 
 /**
- * Fotoğraftaki barkodu, sonra yazıyı okur. Barkod ya da kameranın o karede okuduğu yazı (`live`)
- * tek başına yasak bir maddeyi gösteriyorsa ayrıntılı okuma beklenmez.
+ * Fotoğraftaki barkodu, sonra yazıyı okur. Barkod kayıtlı bir ilaçsa ya da ilk okuma
+ * yasak bir maddeyi gösteriyorsa ayrıntılı okuma beklenmez.
  */
-export async function readPhoto(file: Blob, script: Script = 'latin', live?: Pass): Promise<Pass> {
-  if (live && isDanger(live.text)) return live
-  const codes = await readBarcodeLines(file).catch(() => ({ text: '', spots: [] }))
-  if (codes.text && isDanger(codes.text)) {
-    return { ...codes, good: 0, total: 0, readable: false, clear: false, sure: [] }
+export async function readPhoto(file: Blob, script: Script = 'latin', { live, onEarly }: PhotoOptions = {}): Promise<Pass> {
+  if (live && (isDanger(live.text) || knownBarcode(live.text))) return live
+  if (live) onEarly?.(live)
+  const lines = await readBarcodeLines(file).catch(() => ({ text: '', spots: [] }))
+  const codes: Pass = { ...lines, good: 0, total: 0, readable: false, clear: false, sure: [] }
+  if (codes.text) {
+    await loadDrugs().catch(() => {})
+    if (isDanger(codes.text) || knownBarcode(codes.text)) return codes
   }
-  const pass = await readText(file, script)
-  return { ...pass, ...joinTexts([codes, ...(live ? [live] : []), pass].filter((p) => p.text)) }
+  if (script !== 'latin') {
+    const pass = await readAsianPhoto(file, modelOf(script))
+    return { ...pass, ...joinTexts([codes, pass]) }
+  }
+
+  let quick: { pass: Pass; turn: Turn }
+  try {
+    quick = await readBestTurn(file, QUICK_SIDE)
+  } catch {
+    // Yeni okuyucu bu cihazda açılamadıysa eskisiyle devam edilir.
+    const pass = await readTesseract(file)
+    return { ...pass, ...joinTexts([codes, pass]) }
+  }
+  const early: Pass = { ...quick.pass, clear: false, ...joinTexts([codes, quick.pass]) }
+  if (isDanger(early.text)) return early
+  onEarly?.(early)
+
+  const full = await readLatin(file, FULL_SIDE, quick.turn)
+  const passes = [codes, ...(live ? [live] : []), quick.pass, full]
+  const { text, spots } = joinTexts(passes)
+  let missed = missedWords(quick.pass.sure, full.text)
+  // İçindekiler görüldü ama riskli madde çıkmadı: ikinci okuyucu atlanan ya da yanlış okunan kelime arar.
+  const found = checkText(text)
+  if (found.hasIngredientHeading && found.verdict === 'unread') {
+    const second = await readSecond(file, quick.turn).catch(() => undefined)
+    if (!second) return { ...full, text, spots, clear: false }
+    missed += missedWords(second.sure, text)
+    return { ...full, total: full.total + missed, clear: full.clear && missed < 3, ...joinTexts([...passes, second]) }
+  }
+  const main = full.good >= quick.pass.good ? full : quick.pass
+  return { ...main, total: main.total + missed, clear: full.clear && missed < 3, text, spots }
+}
+
+const knownBarcode = (text: string) =>
+  [...text.matchAll(/^Barkod (\d+)$/gm)].some((m) => currentDrugs()?.barcodes.has(m[1]!))
+
+/** İkinci okuyucu yalnız gerekince açılır ve hemen kapatılır; telefonun belleği sınırlıdır. */
+async function readSecond(file: Blob, turn: Turn): Promise<Pass> {
+  const worker = await getWorker()
+  try {
+    return await readOnce(worker, file, SIDE, turn)
+  } finally {
+    current = null
+    await worker.terminate()
+  }
+}
+
+const MAX_WORDS = 40
+
+/** İri yazılmış kelimeler, okunma sırasıyla. Boy, fotoğrafın boyuna oranlanır ki ayrı okumalar karşılaştırılabilsin. */
+export function bigWords({ text, spots }: Pick<Pass, 'text' | 'spots'>): SizedWord[] {
+  const words = spots.filter((s) => (s.mean ?? 1) >= 0.7).map(({ start, end, box, view }) => ({
+    text: text.slice(start, end),
+    size: Math.min(box[3] - box[1], box[2] - box[0]) / view.side,
+    code: text.slice(0, start).endsWith('Barkod '),
+  })).filter((w) => !w.code)
+  const least = words.map((w) => w.size).sort((a, b) => b - a)[MAX_WORDS] ?? 0
+  return words.filter((w) => w.size > least).map(({ text, size }) => ({ text, size }))
 }
 
 function joinTexts(parts: Pick<Pass, 'text' | 'spots'>[]): Pick<Pass, 'text' | 'spots'> {
@@ -144,19 +217,13 @@ function joinTexts(parts: Pick<Pass, 'text' | 'spots'>[]): Pick<Pass, 'text' | '
 }
 
 /**
- * Fotoğrafı iki ayrı sayfa düzeniyle okur ve bulunan yazıyı birleştirir.
+ * Yedek okuyucu. Fotoğrafı iki ayrı sayfa düzeniyle okur ve bulunan yazıyı birleştirir.
  * Otomatik düzen eğik etikette satır başlarını, tek blok düzeni iri marka adını atlayabiliyor.
  * İkinci okuma ilkinde olmayan kelimeler bulursa yazının tamamı okunmuş sayılmaz.
  */
-async function readText(file: Blob, script: Script): Promise<Pass> {
-  if (script !== 'latin') {
-    // İki okuyucu birden açık kalırsa eski iPhone'larda bellek yetmeyebilir.
-    current?.then((w) => w.terminate()).catch(() => {})
-    current = null
-    return (await import('./asian')).readAsianPhoto(file, asianModel(script))
-  }
+async function readTesseract(file: Blob): Promise<Pass> {
   const worker = await getWorker()
-  const { reading, turn } = await readBestTurn(worker, file)
+  const { reading, turn } = await readTurned(worker, file)
   const block = await readOnce(worker, file, SIDE, turn, { layout: PSM.SINGLE_BLOCK })
   const passes = [reading, block]
   // İlaç kutusundaki iri marka adı ancak küçültülmüş fotoğrafta okunuyor.
@@ -174,7 +241,7 @@ const SIDE = 2400
 export type Turn = 0 | 90 | 180 | 270
 
 /** Fotoğraf okunmuyorsa yan ve ters çevirerek yeniden dener. */
-async function readBestTurn(worker: Worker, file: Blob): Promise<{ reading: Pass; turn: Turn }> {
+async function readTurned(worker: Worker, file: Blob): Promise<{ reading: Pass; turn: Turn }> {
   const upright = await readOnce(worker, file, SIDE, 0)
   // Çok kelime okunduysa yön doğrudur; çevirmek bir şey kazandırmaz.
   if (upright.readable || upright.good >= 30) return { reading: upright, turn: 0 }

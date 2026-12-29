@@ -1,6 +1,6 @@
 import { hasHeading } from './check'
 import { CJK, endsCjkIngredients, foldCjk } from './cjk'
-import { plain, skeleton } from './normalize'
+import { editDistance, plain, skeleton, tokenize } from './normalize'
 
 export interface Line {
   text: string
@@ -31,11 +31,19 @@ export function ingredientsAreClear(lines: Line[]): boolean {
   return true
 }
 
-/** Bir okumada güvenle görülen, ama diğer okumanın yazısında hiç geçmeyen kelimelerin sayısı */
+/**
+ * Bir okumada güvenle görülen, ama diğer okumanın yazısında hiç geçmeyen kelimelerin sayısı.
+ * Birkaç harfi farklı okunmuş kelime atlanmış sayılmaz.
+ */
 export function missedWords(sure: string[], text: string): number {
   const compact = (t: string) =>
     (CJK.test(t) ? foldCjk(t).key : skeleton(t)).replace(/[^\p{L}\p{N}]/gu, '')
   const seen = compact(text)
   const words = new Set(sure.map(compact).filter((w) => w.length >= (CJK.test(w) ? 2 : 5)))
-  return [...words].filter((w) => !seen.includes(w)).length
+  const others = tokenize(text).map((t) => t.key)
+  return [...words].filter((w) => {
+    if (seen.includes(w)) return false
+    const max = Math.min(2, Math.floor(w.length / 5))
+    return !others.some((o) => editDistance(w, o, max) <= max)
+  }).length
 }

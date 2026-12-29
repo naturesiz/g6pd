@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { CameraIcon } from '../icons'
 import { barcodeLines, findCodes } from '../lib/barcode'
 import { list } from '../lib/data'
+import { currentDrugs } from '../lib/drug-data'
 import { type Area, frameArea, lookFor } from '../lib/live'
-import { type Pass, inOrder, readLive } from '../lib/ocr'
+import { type Pass, bigWords, inOrder, readLive } from '../lib/ocr'
 
 const HINTS = {
-  start: 'Kutunun “Etkin madde” ya da “Her tablet içerir” yazan yerini veya barkodunu çerçeveye getir.',
+  start: 'İlacın büyük yazılı adını ya da barkodunu çerçeveye getir.',
   near: 'Bölüm göründü. Sabit tut.',
-  code: 'Barkod okundu ama kayıtlı değil. Bu, güvenli demek değildir. “Etkin madde” yazan yeri göster.',
+  code: 'Barkod okundu ama kayıtlı değil. Bu, güvenli demek değildir. İlacın büyük yazılı adını göster.',
   slow: 'Bulunamadı. Yazı düz dursun, bir karış uzaktan ve parlamadan tut. Ya da Şimdi çek’e dokun.',
 }
 
@@ -84,7 +85,7 @@ export function Live({ onCapture, onClose }: Props) {
           const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
           const codes = await findCodes(pixels).catch(() => [])
           if (!active()) return
-          if (codes.some((c) => list.barcodes.has(c.number))) {
+          if (codes.some((c) => list.barcodes.has(c.number) || currentDrugs()?.barcodes.has(c.number))) {
             const view = { side: Math.max(canvas.width, canvas.height), turn: 0, angle: 0 } as const
             const lines = barcodeLines(codes, view)
             return finish(await toFile(canvas), { ...lines, good: 0, total: 0, readable: false, clear: false, sure: [] })
@@ -108,12 +109,12 @@ export function Live({ onCapture, onClose }: Props) {
         canvas.width = canvas.height = 0
         const pass = await inOrder(async () => (active() ? readLive(file) : undefined)).catch(() => undefined)
         if (!active()) return
-        const sight = pass && lookFor(pass.text)
+        const sight = pass && lookFor(pass.text, bigWords(pass), currentDrugs())
         if (sight === 'danger') return finish(file, pass)
         seen = sight ? seen + 1 : 0
         if (sight) {
           // Net okunmayan kare yakalanmaz, ama üst üste görülüyorsa daha iyisi beklenmez.
-          if (pass!.readable || seen >= 3) return finish(file, pass)
+          if (pass!.readable || seen >= 2) return finish(file, pass)
           setHint('near')
         }
         await wait(pass ? 100 : 1000)

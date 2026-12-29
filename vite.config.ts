@@ -14,10 +14,10 @@ export default defineConfig({
         // Yeni sürüm beklemeden devreye girer; açık sayfa bunu görüp "Güncelle" düğmesini gösterir.
         skipWaiting: true,
         clientsClaim: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,gz}', '**/zxing*.wasm'],
-        // Okuma motoru yaklaşık 4 MB; ilk açılışta indirilir, sonra internet gerekmez.
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,gz}', '**/zxing*.wasm', 'oku/*', 'assets/*.json'],
+        // Okuma motoru yaklaşık 45 MB; ilk açılışta indirilir, sonra internet gerekmez.
         globIgnores: ['asya/**'],
-        // Asya dilleri yaklaşık 35 MB; yalnız seçen cihaza iner, sonra internetsiz çalışır.
+        // Asya dilleri yaklaşık 15 MB; yalnız seçen cihaza iner, sonra internetsiz çalışır.
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.includes('/asya/'),
@@ -25,7 +25,7 @@ export default defineConfig({
             options: { cacheName: 'asya-v1', cacheableResponse: { statuses: [200] } },
           },
         ],
-        maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
       },
       manifest: {
         name: 'G6PD Kontrol',

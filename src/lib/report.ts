@@ -1,10 +1,11 @@
-import type { Match, Report } from './check'
+import { type Match, type Report } from './check'
 import { check } from './data'
+import { type DrugChoice, type DrugList, findDrugs, isQuiet } from './drugs'
 import type { CheckEntry } from './history'
 import type { Reading } from './ocr'
 import type { Clip } from './spot'
 
-interface Content extends Pick<CheckEntry, 'typed' | 'complete' | 'product' | 'script'> {
+interface Content extends Pick<CheckEntry, 'typed' | 'complete' | 'product' | 'script' | 'drug'> {
   photos: { reading?: Reading }[]
 }
 
@@ -15,14 +16,36 @@ export const isAsianPhoto = ({ script, photos }: Pick<Content, 'script' | 'photo
 export const textOf = ({ photos, typed }: Pick<Content, 'photos' | 'typed'>) =>
   [...photos.map((p) => p.reading?.text ?? ''), typed].filter((t) => t.trim()).join('\n\n')
 
-export function reportOf(content: Content, approved: string[]): Report {
+/** Kontrolün sonucu ve kutudaki ada uyan ilaçlar */
+export interface PhotoReport extends Report {
+  /** Kullanıcının aralarından seçeceği ilaçlar */
+  choices: DrugChoice[]
+}
+
+export function reportOf(content: Content, approved: string[], drugs?: DrugList): PhotoReport {
   const asian = isAsianPhoto(content)
-  return check(textOf(content), {
+  const text = textOf(content)
+  const picked = content.drug ? drugs?.barcodes.get(content.drug) : undefined
+  const coded = [...text.matchAll(/^Barkod (\d+)$/gm)].flatMap((m) => drugs?.barcodes.get(m[1]!) ?? [])
+  // Barkod yanlış okunmuş olabilir: uyarı hemen gösterilir, "bulunmadı" sonucu için ad onaylatılır.
+  const records = [...(picked ? [picked] : []), ...coded.filter((d) => d !== picked && !isQuiet(d))]
+  const report = check(text, {
     readable: content.photos.every((p) => (asian ? p.reading?.readable : p.reading?.clear)),
     complete: content.complete && !asian,
     product: content.product,
     approved: new Set(approved),
+    drugs: records,
   })
+  if (report.unknownBarcode && drugs?.barcodes.has(report.unknownBarcode)) report.unknownBarcode = undefined
+
+  let choices: DrugChoice[] = []
+  const open = report.verdict === 'unread' || report.verdict === 'partial' || report.verdict === 'ask'
+  if (drugs && !records.length && open && !report.matches.some((m) => m.quote) && (report.product === 'medicine' || report.product === 'unknown')) {
+    choices = coded.length
+      ? coded.map((d) => ({ brand: d.name, drugs: [d], exact: true }))
+      : findDrugs(drugs, content.photos.flatMap((p) => p.reading?.words ?? []))
+  }
+  return { ...report, choices }
 }
 
 /** Eşleşen kelimenin fotoğraftan kesilmiş resmi. Aynı madde bir fotoğrafta birkaç yerde yazabilir. */

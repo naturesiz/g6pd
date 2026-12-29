@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { BeanIcon, HelpIcon, HomeIcon, SearchIcon } from './icons'
 import type { CheckEntry, Entry } from './lib/history'
+import { loadDrugs } from './lib/drug-data'
 import { useIdle } from './lib/idle'
 import { warmUp } from './lib/ocr'
 import { useUpdate } from './lib/update'
@@ -44,7 +45,10 @@ export function App() {
   const [status, setStatus] = useState<ScanStatus>('home')
   const update = useUpdate()
   const { tab } = visit
-  useEffect(warmUp, [])
+  useEffect(() => {
+    warmUp()
+    loadDrugs().catch(() => {})
+  }, [])
   useEffect(() => {
     if (visit.card) document.getElementById(CARD_ID)?.scrollIntoView()
     else window.scrollTo(0, 0)

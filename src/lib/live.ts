@@ -1,14 +1,16 @@
 import { check } from './data'
 import { hasHeading } from './check'
+import { type DrugList, type SizedWord, findDrugs } from './drugs'
 
 /**
  * Kameradan okunan yazıda aranan bir şey var mı?
  * danger: yasak madde kesin yazıyor, beklemeden yakala. found: gerekli bölüm ya da sorulacak bir ad görünüyor.
  */
-export function lookFor(text: string): 'danger' | 'found' | undefined {
+export function lookFor(text: string, words: SizedWord[] = [], drugs?: DrugList): 'danger' | 'found' | undefined {
   const { verdict } = check(text, { readable: false, complete: false })
   if (verdict === 'danger') return 'danger'
-  return verdict === 'ask' || hasHeading(text) ? 'found' : undefined
+  const named = drugs && findDrugs(drugs, words).some((c) => c.exact)
+  return verdict === 'ask' || named || hasHeading(text) ? 'found' : undefined
 }
 
 export interface Size {

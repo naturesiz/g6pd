@@ -307,6 +307,50 @@ select {
 .tips li {
   margin-bottom: 6px;
 }
+.drugs {
+  margin-bottom: 20px;
+}
+.drugs ul {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.drugs li button {
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 18px;
+  border: 2px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  text-align: left;
+  font-size: 19px;
+  cursor: pointer;
+}
+.drugs li small {
+  display: block;
+  margin-top: 2px;
+  color: var(--soft);
+  font-size: 15px;
+}
+.drugs .big {
+  width: 100%;
+}
+.record h2 {
+  overflow-wrap: anywhere;
+}
+.products {
+  margin-top: 28px;
+}
+.item .record {
+  padding: 0;
+}
+.still progress {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
 .pickers {
   display: grid;
   gap: 12px;

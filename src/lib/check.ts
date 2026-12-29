@@ -1,5 +1,6 @@
 import { CJK, foldCjk, hasCjkHeading, isCjkFood, isCjkMedicine } from './cjk'
 import { type Brand, type Item, type Level, type List, type Scope, type Term, isStricterOrEqual, stricter } from './list'
+import { type Drug, isQuiet } from './drugs'
 import { WARNING_ITEM, findWarning } from './warning'
 import { type Token, editDistance, plain, skeleton, tokenize } from './normalize'
 
@@ -21,6 +22,8 @@ export interface Match {
   quote?: string
   /** Aile bu maddeyi bu cihazda onaylamış */
   approved: boolean
+  /** Yazıdan değil, kullanıcının seçtiği ya da barkodu okunan ilacın kaydından geldi */
+  picked?: boolean
 }
 
 /**
@@ -39,6 +42,8 @@ export interface Report {
   hasIngredientHeading: boolean
   /** Okunan ama ilaç kayıtlarında bulunmayan barkod */
   unknownBarcode?: string
+  /** Sonucun dayandığı ilaç kaydı */
+  drug?: Drug
 }
 
 export interface CheckOptions {
@@ -46,6 +51,8 @@ export interface CheckOptions {
   complete: boolean
   product?: Product
   approved?: ReadonlySet<string>
+  /** Kullanıcının seçtiği ya da barkodu okunan ilaçlar; en sıkısı geçerlidir */
+  drugs?: Drug[]
 }
 
 /** ASA, PAS, TNT gibi harf kısaltmaları */
@@ -327,9 +334,49 @@ export function createChecker(list: List) {
     return tidy([...found, ...similar].filter((m) => m.level !== 'info'), (m) => dishAt(text, m.start))
   }
 
+  /** Parasetamol gibi tek maddeli, ailenin onayladığı ilaç */
+  const isApproved = (d: Drug, approved: ReadonlySet<string>) =>
+    d.level === 'ask' && d.ingredients.length === 1 && d.items.length > 0 && d.items.every((id) => approved.has(id))
+
+  /** İlacın kaydındaki maddeler; yazıda ayrıca okunanlar tekrar edilmez. */
+  function recordMatches(drug: Drug, at: number, seen: Match[], approved: ReadonlySet<string>): Match[] {
+    const { level } = drug
+    if (level === 'none' || level === 'unknown') return []
+    const items = drug.items.flatMap((id) => list.items.find((i) => i.id === id) ?? [])
+    const brand: Brand = {
+      name: drug.name,
+      level,
+      mixed: drug.ingredients.length !== 1,
+      ingredients: drug.ingredients.join(', '),
+      leafletForbids: drug.leaflet === 'forbids',
+      leafletUrl: drug.url,
+      items,
+    }
+    return items
+      .filter((item) => !seen.some((m) => m.item === item && !m.similar && isStricterOrEqual(m.level, item.level)))
+      .map((item) => ({
+        item,
+        term: item.name,
+        found: drug.name,
+        start: at,
+        end: at,
+        // Ürünün hükmü maddelerinden sıkı olabilir: talimatı yasaklıyorsa sorulacak madde de yasaktır.
+        level: item.level === 'info' && level !== 'info' && items.length > 1 ? item.level : stricter(item.level, level),
+        similar: false,
+        brand,
+        approved: isApproved(drug, approved),
+        picked: true,
+      }))
+  }
+
   return function check(text: string, options: CheckOptions): Report {
-    const product = options.product ?? (findBarcodes(text).length ? 'medicine' : detectProduct(text))
-    const matches = findMatches(text, product, options.approved ?? new Set())
+    const { drugs = [] } = options
+    const product = drugs.length ? 'medicine' : options.product ?? (findBarcodes(text).length ? 'medicine' : detectProduct(text))
+    const approved = options.approved ?? new Set<string>()
+    const matches = findMatches(text, product, approved)
+      // İlaç seçildiyse adı artık bellidir, benzeyen başka markalar aranmaz.
+      .filter((m) => !drugs.length || !m.similar || !m.brand)
+    for (const drug of drugs) matches.push(...recordMatches(drug, text.length, matches, approved))
     const warning = findWarning(text)
     if (warning) {
       const { level, start, end, sentence } = warning
@@ -351,11 +398,14 @@ export function createChecker(list: List) {
     const hasIngredientHeading = hasHeading(text)
 
     const open = matches.filter((m) => !m.approved)
-    const worst = open.reduce<Level>((w, m) => stricter(w, m.level), 'info')
+    const levels = drugs.filter((d) => !isApproved(d, approved)).map((d) => (d.level === 'danger' ? d.level : 'info'))
+    const worst = [...open.map((m) => m.level), ...levels].reduce<Level>(stricter, 'info')
 
     let verdict: Verdict
     if (worst === 'danger') verdict = 'danger'
     else if (worst === 'ask') verdict = 'ask'
+    // İçeriği bilinmeyen ya da talimatı taranamayan ilaç "sorun yok" sayılmaz.
+    else if (drugs.length) verdict = drugs.every((d) => isQuiet(d) || isApproved(d, approved)) ? 'clear' : 'ask'
     else if (!options.readable) verdict = 'unread'
     // Menüde içindekiler yazmaz; en iyi sonuç "garsona sor"dur.
     else if (product === 'menu') verdict = 'partial'
@@ -366,7 +416,7 @@ export function createChecker(list: List) {
     else verdict = 'clear'
 
     const unknownBarcode = [...text.matchAll(/^Barkod (\d{8,14})$/gm)].find((m) => !list.barcodes.has(m[1]!))?.[1]
-    return { verdict, matches, product, hasIngredientHeading, unknownBarcode }
+    return { verdict, matches, product, hasIngredientHeading, unknownBarcode, drug: drugs[0] }
   }
 }
 

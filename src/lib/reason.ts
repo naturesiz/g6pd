@@ -40,6 +40,10 @@ export function headline(matches: Match[], place = 'Etikette'): string | undefin
       ? `Yazıda G6PD eksikliğinde kullanılmaması gerektiği yazıyor.${more}`
       : `Yazıda G6PD eksikliğiyle ilgili bir uyarı var.${more}`
   }
+  if (first.picked && brand) {
+    const more = rest.length ? ` ${rest.length} madde daha var.` : ''
+    return `Seçilen ilaç: ${brand.name}. İçinde listedeki ${level === 'danger' ? 'yasaklı' : 'sorulacak'} madde var: ${item.name}.${more}`
+  }
   const name = brand && !similar ? brand.name : item.name.replace(/ \(.*\)$/, '')
   const seen = /^[\d ]+$/.test(found) ? `Barkod ${found}` : `${place} “${short(found)}” yazıyor`
   const list = level === 'danger' ? 'yasaklı' : 'sorulacak'

@@ -3,7 +3,7 @@
 G6PD eksikliği olan kişiler için iPhone ve iPad'de çalışan etiket kontrol uygulaması.
 Ürünün içindekiler yazısının fotoğrafını okur ve [listeyle](data/g6pd_liste.json) karşılaştırır.
 Kurulunca internetsiz çalışır, fotoğraflar cihazdan çıkmaz.
-Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dillerin dosyaları (yaklaşık 35 MB) seçilince iner.
+Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dillerin dosyaları (yaklaşık 15 MB) seçilince iner.
 
 > Bu uygulama tıbbi cihaz değildir. Liste henüz bir doktor tarafından gözden geçirilmedi.
 
@@ -12,13 +12,20 @@ Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dille
 - Kırmızı ve sarı sonuçta okunan kelime, listedeki karşılığı, kısa neden ve kelimenin fotoğraftan kesilmiş resmi görünür (`src/lib/reason.ts`, `src/lib/spot.ts`).
 - "Net okunan yazı" yüzdesi, okuyucunun fark ettiği kelimelerin ne kadarını güvenle okuduğudur. Hiç fark etmediği yazıyı bilemez; sonucu bu oran değil, içindekiler bölümünün denetimi belirler.
 
+## Okuyucu ve ilaç kayıtları
+
+- Latin harflerini PaddleOCR (PP-OCRv5) okur ve ayrı iş parçacığında çalışır (`src/lib/paddle.ts`). Fotoğraf önce küçük, sonra ayrıntılı okunur; ilaç adı ilk okumada çıkar. İçindekiler görülüp risk çıkmazsa Tesseract ikinci kez okur.
+- `data/g6pd_ilaclar_tr.json`: Türkiye'de ruhsatlı 24.070 barkodun adı, etkin maddesi ve kullanma talimatının G6PD sonucu. `src/lib/drugs.ts` kutudaki iri yazıdan adayları bulur; tek sonuca kendisi karar vermez, kullanıcı seçer.
+- Etkin maddesi bilinmeyen ya da talimatı taranamayan ilaç "Önce sor" olur. Hiçbir ilaca "güvenli" denmez.
+- Uygulama internette arama yapmaz: kayıtlar cihazdadır, bağlantı olmadan da çalışır.
+
 ## Prospektüs
 
 `src/lib/warning.ts`, G6PD eksikliği veya favizm geçen cümleyi bulur. Cümle "kullanmayın" diyorsa ya da "aşağıdaki durumlarda KULLANMAYINIZ" başlığının altındaysa sonuç kırmızı, yalnız söz ediyorsa sarıdır. "Hemolitik anemi" aranmaz; ilgisiz ilaçların yan etkilerinde de geçer.
 
 ## Otomatik tarama
 
-"Otomatik tara" kamerayı uygulamanın içinde açar (`src/screens/Live.tsx`, `src/lib/live.ts`). Kayıtlı barkod, etkin madde ya da içindekiler başlığı, listedeki riskli bir ad veya G6PD uyarısı görününce kareyi kendisi yakalar. Yasak madde görülürse sonuç hemen çıkar; diğer kareler ayrıntılı okunur ve yalnız o karenin kontrol edildiği söylenir. iPhone, ana ekrandan açılan uygulamada kamera iznini her açılışta yeniden sorar ([WebKit 215884](https://bugs.webkit.org/show_bug.cgi?id=215884)).
+"Otomatik tara" kamerayı uygulamanın içinde açar (`src/screens/Live.tsx`, `src/lib/live.ts`). Kayıtlı barkod, ilacın adı, etkin madde ya da içindekiler başlığı, listedeki riskli bir ad veya G6PD uyarısı görününce kareyi kendisi yakalar. Yasak madde görülürse sonuç hemen çıkar; diğer kareler ayrıntılı okunur ve yalnız o karenin kontrol edildiği söylenir. iPhone, ana ekrandan açılan uygulamada kamera iznini her açılışta yeniden sorar ([WebKit 215884](https://bugs.webkit.org/show_bug.cgi?id=215884)).
 
 ## Barkod ve menü
 
@@ -34,7 +41,7 @@ Latin harfleri dışında Japonca, Korece ve Çince etiketleri de okur; bu dille
 
 1. Uygulamanın adresini Safari'de aç.
 2. Paylaş düğmesine, sonra **Ana Ekrana Ekle**'ye dokun.
-3. İnternet varken bir kez aç ve bir fotoğraf dene. Okuma dosyaları (yaklaşık 20 MB) o sırada iner.
+3. İnternet varken bir kez aç ve bir fotoğraf dene. Okuma dosyaları (yaklaşık 45 MB) o sırada iner.
 
 ## Sonuçlar
 

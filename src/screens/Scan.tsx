@@ -2,14 +2,17 @@ import { type ChangeEvent, type JSX, Fragment, useEffect, useMemo, useRef, useSt
 import bean from '../assets/bakla.webp'
 import { AskIcon, BlurIcon, CameraIcon, CheckIcon, HomeIcon, MenuIcon, PhotoIcon, ScanIcon, SearchIcon, StopIcon } from '../icons'
 import type { Match, Product, Report, Verdict } from '../lib/check'
+import { useDrugs } from '../lib/drug-data'
+import type { Drug } from '../lib/drugs'
 import { type CheckEntry, type Entry, remember } from '../lib/history'
 import { thumbnail } from '../lib/image'
-import { type Pass, type Reading, type Script, inOrder, prepareScript, readPhoto } from '../lib/ocr'
+import { type Pass, type Reading, type Script, bigWords, inOrder, prepareScript, readPhoto } from '../lib/ocr'
 import { headline } from '../lib/reason'
 import { clipOf, isAsianPhoto, readRate, reportOf, textOf } from '../lib/report'
 import { type Clip, clipMatches } from '../lib/spot'
 import { useFamily } from '../lib/store'
 import { type Mood, Mascot } from '../Mascot'
+import { DrugPicker, DrugRecord } from './DrugPicker'
 import { ItemCard } from './ItemCard'
 import { Live } from './Live'
 import { Recent } from './Recent'
@@ -24,6 +27,8 @@ interface Photo {
   live?: Pass
   clips?: Clip[]
   reading?: Reading
+  /** İlk okuma göründü, ayrıntılı okuma sürüyor */
+  early?: boolean
   failed?: boolean
 }
 
@@ -63,6 +68,8 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
   const [complete, setComplete] = useState(saved?.complete ?? false)
   const [product, setProduct] = useState<Product | undefined>(saved?.product)
   const [script, setScript] = useState<Script>(saved?.script ?? 'latin')
+  const [drug, setDrug] = useState(saved?.drug)
+  const drugs = useDrugs()
   const family = useFamily()
   const [scanning, setScanning] = useState(false)
   const [loading, setLoading] = useState<'busy' | 'failed'>()
@@ -78,6 +85,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
 
   function add(files: File[], live?: Pass) {
     setComplete(false)
+    setDrug(undefined)
     const added = files.map((file) => ({ file, live, id: nextId++, url: URL.createObjectURL(file) }))
     setPhotos((p) => [...p, ...added])
     added.forEach((p) => read(p, script))
@@ -87,22 +95,30 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
     if (!file) return
     void inOrder(async () => {
       const thumb = await thumbnail(file).catch(() => '')
-      const result = await readPhoto(file, as, live).then(
-        async ({ spots, ...reading }) => ({
-          reading,
-          thumb,
-          clips: await clipMatches(file, reading.text, spots).catch(() => []),
-        }),
-        () => ({ failed: true, thumb }),
-      )
       // Bu arada dil değiştiyse sonuç eskidir, sıradaki okuma beklenir.
-      setPhotos((p) => p.map((x) => (x.id === id && scriptRef.current === as ? { ...x, ...result } : x)))
+      const show = (result: Partial<Photo>) =>
+        setPhotos((p) => p.map((x) => (x.id === id && scriptRef.current === as ? { ...x, ...result } : x)))
+      const readingOf = ({ spots, ...reading }: Pass): Reading => ({
+        ...reading,
+        words: bigWords({ text: reading.text, spots }),
+      })
+      try {
+        const pass = await readPhoto(file, as, {
+          live,
+          onEarly: (first) => show({ reading: readingOf(first), early: true, thumb }),
+        })
+        const clips = await clipMatches(file, pass.text, pass.spots).catch(() => [])
+        show({ reading: readingOf(pass), early: false, thumb, clips })
+      } catch {
+        show({ failed: true, reading: undefined, early: false, thumb })
+      }
     })
   }
 
   function changeScript(next: Script) {
     if (next === script) return
     scriptRef.current = next
+    setDrug(undefined)
     setScript(next)
     setComplete(false)
     setLoading('busy')
@@ -120,16 +136,17 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
     setComplete(false)
   }
 
-  const busy = photos.some((p) => !p.reading && !p.failed)
+  const busy = photos.some((p) => (!p.reading || p.early) && !p.failed)
   const text = textOf({ photos, typed })
   const asianPhoto = isAsianPhoto({ photos, script })
   const report = useMemo(
-    () => reportOf({ photos, typed, complete, product, script }, family.approved),
-    [photos, typed, complete, product, script, family.approved],
+    () => reportOf({ photos, typed, complete, product, script, drug }, family.approved, drugs),
+    [photos, typed, complete, product, script, drug, family.approved, drugs],
   )
   const started = photos.length > 0 || typed.trim().length > 2
-  // Tehlike bulunduysa diğer fotoğrafların bitmesi beklenmez.
-  const showReport = started && (!busy || report.verdict === 'danger')
+  const choosing = report.choices.length > 0
+  // Tehlike bulunduysa, kutudaki ad okunduysa ya da ilaç seçildiyse okumanın bitmesi beklenmez.
+  const showReport = started && (!busy || report.verdict === 'danger' || choosing || !!report.drug)
 
   const status = scanning ? 'busy' : !started ? 'home' : !showReport ? 'busy'
     : report.verdict === 'danger' || report.verdict === 'ask' ? 'urgent' : 'result'
@@ -146,8 +163,9 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
       complete,
       product,
       script,
+      drug,
     })
-  }, [started, busy, entryId, photos, typed, complete, product, script])
+  }, [started, busy, entryId, photos, typed, complete, product, script, drug])
 
   const scanner = scanning && (
     <Live
@@ -173,7 +191,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
       {script !== 'latin' && (
         <p role="status">
           {loading === 'busy'
-            ? 'Bu yazının okuma dosyaları hazırlanıyor. İlk seferde internetten yaklaşık 35 MB iner.'
+            ? 'Bu yazının okuma dosyaları hazırlanıyor. İlk seferde internetten yaklaşık 15 MB iner.'
             : loading === 'failed'
               ? 'Okuma dosyaları inemedi. İnternete bağlanıp yeniden seç.'
               : 'Hazır, internetsiz de çalışır.'}
@@ -221,7 +239,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
             <CameraIcon />
             <span>
               <b>Etiketi çek</b>
-              <small>İçindekiler yazısının fotoğrafı</small>
+              <small>İlacın adı ya da içindekiler yazısı</small>
             </span>
             <input type="file" accept="image/*" capture="environment" onChange={addPhotos} />
           </label>
@@ -230,7 +248,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
               <ScanIcon />
               <span>
                 <b>Otomatik tara</b>
-                <small>Kamerayı ilaç kutusuna tut, gerekli yeri kendisi yakalar</small>
+                <small>Kamerayı ilacın adına ya da barkoduna tut, kendisi yakalar</small>
               </span>
             </button>
           )}
@@ -258,7 +276,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
               <ol>
                 <li>Yazıya yaklaş, kadrajı içindekiler bölümü doldursun.</li>
                 <li>Işığın yazıda parlamamasına dikkat et.</li>
-                <li>İlaçta kutunun etkin madde yazan yüzünü ve barkodunu çek.</li>
+                <li>İlaçta kutunun önündeki büyük adı ya da barkodu çek.</li>
               </ol>
             </details>
             {typing ? (
@@ -280,7 +298,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
       <div aria-live="polite">
         {showReport ? (
           <Banner
-            report={report} rate={photos.length ? readRate(photos) : undefined} onHelp={onHelp} />
+            report={report} choosing={choosing} rate={photos.length ? readRate(photos) : undefined} onHelp={onHelp} />
         ) : (
           <section className="banner reading">
             <div className="wrap">
@@ -294,7 +312,35 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
       </div>
       <div className="wrap result">
         <div>
-          {showReport && report.verdict === 'partial' && (
+          {showReport && report.drug && (
+            <DrugRecord drug={report.drug} onChange={drug ? () => setDrug(undefined) : undefined} />
+          )}
+          {showReport && choosing && (
+            <DrugPicker
+              choices={report.choices}
+              onPick={(d) => {
+                setDrug(d.barcodes[0]!.replace(/^0+/, ''))
+                window.scrollTo(0, 0)
+              }}
+              onSearch={onSearch}
+            />
+          )}
+          {showReport && busy && report.verdict !== 'danger' && !report.drug && (
+            <p className="still" role="status">
+              Fotoğraftaki küçük yazılar da okunuyor.
+              <progress />
+            </p>
+          )}
+          {showReport && !busy && !choosing && needsPhoto && report.product !== 'food' && report.product !== 'menu' && (
+            <section className="question">
+              <h2>İlaç mı? Adını yazıp da bulabilirsin</h2>
+              <p>Türkiye’deki ruhsatlı ilaçların adı uygulamada kayıtlı. Kutudaki büyük adı yaz ya da barkodu çek.</p>
+              <button className="solid" onClick={onSearch}>
+                İlacın adını yaz
+              </button>
+            </section>
+          )}
+          {showReport && !busy && !choosing && report.verdict === 'partial' && (
             <Completeness report={report} asian={asianPhoto} onCard={() => onCard(script)} onYes={() => {
                 setComplete(true)
                 window.scrollTo(0, 0)
@@ -313,7 +359,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
               Garson kartını aç
             </button>
           )}
-          {showReport && report.unknownBarcode && report.verdict !== 'clear' && report.verdict !== 'danger' && (
+          {showReport && !report.drug && report.unknownBarcode && report.verdict !== 'clear' && report.verdict !== 'danger' && (
             <section className="question">
               <h2>Barkod okundu, ama kayıtlı değil</h2>
               <p>
@@ -323,7 +369,7 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
             </section>
           )}
           {pickers}
-          {showReport && (report.verdict === 'unread' || (asianPhoto && report.verdict === 'partial')) && (
+          {showReport && !busy && !choosing && (report.verdict === 'unread' || (asianPhoto && report.verdict === 'partial')) && (
             <section className="question">
               <h2>Yazıyı kopyalayıp yapıştırabilirsin</h2>
               <p>
@@ -356,6 +402,8 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
                         // Yasak ilaç barkoddan anlaşıldıysa yazı okunmaz.
                         : readRate([p]) === undefined
                           ? 'Barkod okundu'
+                          : p.early
+                            ? 'Küçük yazılar okunuyor'
                         : p.reading.clear || (script !== 'latin' && p.reading.readable)
                           ? `Net okunan: %${readRate([p])}`
                           : p.reading.readable
@@ -399,6 +447,25 @@ export function Scan({ saved, onStatus, onHome, onHelp, onCard, onSearch, onOpen
       </div>
     </>
   )
+}
+
+const CHOOSING = { icon: AskIcon, mood: 'look', title: 'İlacını seç', text: 'Kutudaki yazıya uyan ilaçlar aşağıda.' } as const
+
+/** Sonuç yazıdan değil ilacın kaydından geldiğinde, neye dayandığını söyler. */
+function drugBanner(drug: Drug, verdict: Verdict): { text: string } | undefined {
+  const inside = drug.ingredients.join(', ')
+  if (verdict === 'clear') {
+    return {
+      text: `${drug.name}. İçindeki ${inside} listede yasaklı değil${drug.leaflet === 'silent' ? ', kullanma talimatında da G6PD geçmiyor' : ''}. Bu, yüzde yüz güvenli demek değildir. Emin değilsen ailene sor.`,
+    }
+  }
+  if (verdict !== 'ask' || drug.level === 'ask') return
+  return {
+    text:
+      drug.level === 'unknown'
+        ? `${drug.name} kayıtlarda var ama içeriği bilinmiyor. Cevap almadan kullanma.`
+        : `${drug.name}. İçindeki ${inside} listede yok, ama kullanma talimatı kontrol edilemedi. Cevap almadan kullanma.`,
+  }
 }
 
 const BANNERS: Record<Verdict, { icon: () => JSX.Element; mood: Mood; title: string; text: string }> = {
@@ -447,17 +514,21 @@ const MENU_BANNERS: Partial<Record<Verdict, { icon?: () => JSX.Element; title: s
 
 interface BannerProps {
   report: Report
+  /** Kullanıcının ilacını seçmesi bekleniyor */
+  choosing: boolean
   /** Fotoğraf varsa, fark edilen yazının net okunan yüzdesi */
   rate?: number
   onHelp: () => void
 }
 
-function Banner({ report, rate, onHelp }: BannerProps) {
+function Banner({ report, choosing, rate, onHelp }: BannerProps) {
   const { contactName, contactPhone } = useFamily()
   const isMenu = report.product === 'menu'
   const { icon: Icon, mood, title, text } = {
     ...BANNERS[report.verdict],
     ...(isMenu ? MENU_BANNERS[report.verdict] : undefined),
+    ...(choosing && report.verdict !== 'ask' ? CHOOSING : undefined),
+    ...(report.drug && drugBanner(report.drug, report.verdict)),
   }
   const unknownMedicine =
     report.verdict === 'ask' && !report.matches.some((m) => m.level === 'ask' && !m.approved)
@@ -478,11 +549,11 @@ function Banner({ report, rate, onHelp }: BannerProps) {
           </h1>
           {reason && <p className="reason">{reason}</p>}
           <p>
-            {unknownMedicine
+            {unknownMedicine && !report.drug
               ? 'Bu ilaç ya da takviyenin etkin maddesi listede yok. Listede olmaması güvenli olduğunu göstermez.'
               : text}
           </p>
-          {rate !== undefined && (
+          {rate !== undefined && !choosing && !report.drug && (
             <div className="rate">
               <span id="rate">Fotoğrafta net okunan yazı: %{rate}</span>
               <progress aria-labelledby="rate" max={100} value={rate} />
